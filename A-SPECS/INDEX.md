@@ -12,6 +12,7 @@
 | 🟡 | Implementada y con tests locales, pero **sin commit** |
 | 🟠 | Implementación parcial o evidencia/DoD pendiente |
 | 🔒 | Bloqueada por dependencia externa o normativa |
+| 📝 | A.SPEC redactada, pendiente de implementar |
 | ⏳ | Planificada, todavía sin A.SPEC |
 | 🗑️ | Obsoleta por otro cambio |
 
@@ -19,8 +20,9 @@
 
 Fase A cerrada: notas de crédito/débito y upgrade de Greenter ya están
 commiteados con evidencia live. El siguiente frente es **GRE-001** (guías de
-remisión) por cortes: dominio, transporte, vertical `09` y UI. El tipo `31` queda
-bloqueado hasta cerrar XSD/reglas.
+remisión). El dominio y el transporte se unificaron en una sola A.SPEC (0059)
+porque un dominio sin transporte no demuestra una verdad fiscal completa. El
+tipo `31` queda bloqueado hasta cerrar XSD/reglas.
 
 ## Estado del frente fiscal
 
@@ -35,6 +37,7 @@ bloqueado hasta cerrar XSD/reglas.
 | 0056 | Upgrade Greenter 5.5 | ✅ | `9c88001`; live 01/07/08 aceptados | Ninguna |
 | 0057 | Auditoría GRE vs Greenter 5.5 | ✅ | `bb62eee`; matriz en `docs/gre/` | Usar matriz para 0059+ |
 | 0058 | Credenciales GRE cifradas por RUC/entorno | ✅ | `39278f1`, metadata `1d06c0b` | Servir de base a 0059 |
+| 0059 | Dominio + transporte GRE Remitente `09` | 📝 | `A-SPECS/0059-gre-dominio-y-transporte.md` | Implementar y verificar |
 
 > **Estado del worktree:** sin cambios pendientes del frente fiscal tras
 > `0b3175b`. Los siguientes cortes deben partir de este estado.
@@ -56,11 +59,13 @@ bloqueado hasta cerrar XSD/reglas.
 
 | Corte | Objetivo | Depende de | Estado |
 |---|---|---|---|
-| 0059 | Dominio GRE: modelo, persistencia, series `T001`/`V001`, reserva atómica de correlativo tras `preflight READY`, estados separados | 0057, 0058 | ⏳ |
-| 0060 | Transporte GRE: OAuth2, envío, ticket, polling `98/99/0`, CDR, conciliación e idempotencia | 0059 | ⏳ |
-| 0061 | Vertical GRE Remitente `09` E2E contra SUNAT beta | 0060 | ⏳ |
-| 0062 | UI de configuración GRE (credenciales + preflight) y emisión de guías | 0059/0060 | ⏳ |
-| 0063 | GRE Transportista `31` | XSD/reglas oficiales | 🔒 |
+| 0059 | **Dominio + transporte GRE Remitente `09`**: modelo, persistencia, series `T###`/`V###`, reserva atómica de correlativo tras `preflight READY`, OAuth2, envío, ticket, polling `98/99/0`, CDR, conciliación e idempotencia | 0057, 0058 | 📝 |
+| 0060 | UI GRE: configuración de series y credenciales, emisión y consulta de guías | 0059 | ⏳ |
+| 0061 | GRE Transportista `31` | XSD/reglas oficiales | 🔒 |
+| 0062 | Baja, contingencia y GRE por evento | Operación oficial SUNAT | ⏳ |
+
+> La antigua separación 0059 (dominio) + 0060 (transporte) quedó fusionada en la
+> 0059. Los cortes posteriores se renumeraron para no dejar huecos.
 
 Reglas para estos cortes:
 
