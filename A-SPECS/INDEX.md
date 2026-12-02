@@ -41,7 +41,7 @@ de 0059, 0061 y 0062 esté preparado. Por eso el orden de trabajo es
 | 0056 | Upgrade Greenter 5.5 | ✅ | `9c88001`; live 01/07/08 aceptados | Ninguna |
 | 0057 | Auditoría GRE vs Greenter 5.5 | ✅ | `bb62eee`; matriz en `docs/gre/` | Usar matriz para 0059+ |
 | 0058 | Credenciales GRE cifradas por RUC/entorno | ✅ | `39278f1`, metadata `1d06c0b` | Servir de base a 0059 |
-| 0059 | Dominio + transporte GRE Remitente `09` | 📝 | `A-SPECS/0059-gre-dominio-y-transporte.md` | Implementar y verificar |
+| 0059 | Dominio + transporte GRE Remitente `09` | 🟡 | Implementación local completa; tests PASS; live beta pendiente | Cerrar evidencia live y DoD |
 
 > **Estado del worktree:** sin cambios pendientes del frente fiscal tras
 > `0b3175b`. Los siguientes cortes deben partir de este estado.

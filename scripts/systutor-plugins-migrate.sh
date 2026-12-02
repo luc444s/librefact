@@ -26,7 +26,7 @@ from systutor.core.database import build_session_factory
 from systutor.kernel.plugins.persistent import sync_plugin_registry_state, upgrade_plugin
 from systutor.kernel.plugins.runtime import PluginManifestRegistry
 
-selected_plugins = ("crm", "compras", "ventas", "stock", "configuracion")
+selected_plugins = ("crm", "compras", "ventas", "stock", "configuracion", "gre")
 settings = get_settings()
 registry = PluginManifestRegistry(Path(settings.plugins_dir))
 registry.discover()

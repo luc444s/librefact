@@ -1,0 +1,17 @@
+{
+  "id": "gre",
+  "name": "Guías de Remisión Electrónicas",
+  "version": "0.1.0",
+  "api_version": "1",
+  "requires": [],
+  "backend_entrypoint": "backend.plugin:register",
+  "frontend_entrypoint": "frontend/register.ts",
+  "permissions": [
+    "gre.series.read",
+    "gre.series.manage",
+    "gre.despatch.read",
+    "gre.despatch.manage"
+  ],
+  "events": [],
+  "description": "Dominio persistente y transporte OAuth2 de GRE Remitente 09."
+}

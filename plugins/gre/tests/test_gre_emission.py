@@ -1,0 +1,288 @@
+from __future__ import annotations
+
+import json
+import uuid
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from plugins.configuracion.backend.certificate_models import ConfigSunatCertificate
+from plugins.gre.backend.errors import GreAdapterTimeout, GreNotFound
+from plugins.gre.backend.services import artifacts, documents, series
+from plugins.gre.tests.conftest import ReadyClient
+from plugins.gre.tests.helpers import despatch_request, emit_result, status_result
+
+
+@pytest.fixture()
+def document_root(tmp_path, monkeypatch):
+    root = tmp_path / "storage" / "sunat" / "gre"
+    monkeypatch.setattr(artifacts, "ROOT", root)
+    return root
+
+
+def _series(db, tenant_id):
+    series.create_series(
+        db,
+        tenant_id=tenant_id,
+        environment_value="BETA",
+        document_type="09",
+        series="T001",
+    )
+
+
+def _second_certificate(db, tenant_id):
+    now = datetime.now(UTC)
+    db.add(
+        ConfigSunatCertificate(
+            tenant_id=tenant_id,
+            ruc="20987654321",
+            subject="CN=SECOND",
+            issuer="CN=CA",
+            serial="02",
+            not_before=now - timedelta(days=1),
+            not_after=now + timedelta(days=30),
+            fingerprint_sha256="b" * 64,
+            filename="second.pem",
+            sol_user="TESTSOL2",
+            uploaded_at=now,
+        )
+    )
+    db.commit()
+
+
+def test_emit_persists_ticket_xml_and_zip_but_no_cdr(db, certificate, document_root, monkeypatch):
+    _series(db, certificate["tenant_id"])
+    calls = []
+
+    def fake_emit(payload):
+        calls.append(payload)
+        return emit_result()
+
+    monkeypatch.setattr(documents.adapter_client, "emit_despatch", fake_emit)
+    document = documents.create_document(
+        db,
+        tenant_id=certificate["tenant_id"],
+        idempotency_key="emit-1",
+        request=despatch_request(),
+        emit=True,
+        preflight_client=ReadyClient(),
+    )
+
+    assert document.doc_status == "ISSUED"
+    assert document.transport_status == "SENT"
+    assert document.tax_status == "PENDING"
+    assert document.ticket == "TICKET-SINTETICO-001"
+    assert document.xml_path and document.zip_path
+    assert document.cdr_path is None
+    assert document.xml_hash == __import__("hashlib").sha256(b"<DespatchAdvice/>").hexdigest()
+    assert document.zip_hash == __import__("hashlib").sha256(b"PK-SYNTHETIC-ZIP").hexdigest()
+    assert document_root in __import__("pathlib").Path(document.xml_path).parents
+    assert len(calls) == 1
+    assert "client_secret" not in document.snapshot_json
+    assert "sol_password" not in json.dumps(json.loads(document.response_json))
+
+
+def test_reconcile_accepts_cdr_without_resending(db, certificate, document_root, monkeypatch):
+    _series(db, certificate["tenant_id"])
+    emitted = []
+
+    def fake_emit(payload):
+        emitted.append(payload)
+        return emit_result()
+
+    monkeypatch.setattr(documents.adapter_client, "emit_despatch", fake_emit)
+    document = documents.create_document(
+        db,
+        tenant_id=certificate["tenant_id"],
+        idempotency_key="emit-2",
+        request=despatch_request(),
+        emit=True,
+        preflight_client=ReadyClient(),
+    )
+    monkeypatch.setattr(
+        documents.adapter_client,
+        "despatch_status",
+        lambda payload: status_result("0", ["4093 - OBSERVACION SINTETICA"]),
+    )
+
+    reconciled = documents.reconcile_document(
+        db, tenant_id=certificate["tenant_id"], document_id=document.id
+    )
+
+    assert reconciled.id == document.id
+    assert reconciled.number == 1
+    assert reconciled.transport_status == "DELIVERED"
+    assert reconciled.tax_status == "ACCEPTED_WITH_OBSERVATIONS"
+    assert reconciled.cdr_code == "0"
+    assert reconciled.cdr_path
+    assert len(emitted) == 1
+    filename, mime, raw = documents.artifact(reconciled, "cdr")
+    assert filename.startswith("R-20123456789-09-T001-1")
+    assert mime == "application/zip"
+    assert raw == b"PK-SYNTHETIC-CDR"
+
+
+def test_pending_ticket_never_creates_or_resends(db, certificate, document_root, monkeypatch):
+    _series(db, certificate["tenant_id"])
+    emitted = []
+    monkeypatch.setattr(
+        documents.adapter_client,
+        "emit_despatch",
+        lambda payload: (emitted.append(payload), emit_result())[1],
+    )
+    document = documents.create_document(
+        db,
+        tenant_id=certificate["tenant_id"],
+        idempotency_key="emit-3",
+        request=despatch_request(),
+        emit=True,
+        preflight_client=ReadyClient(),
+    )
+    monkeypatch.setattr(
+        documents.adapter_client, "despatch_status", lambda payload: status_result("98")
+    )
+
+    result = documents.reconcile_document(
+        db, tenant_id=certificate["tenant_id"], document_id=document.id
+    )
+
+    assert result.transport_status == "SENT"
+    assert result.tax_status == "PENDING"
+    assert result.number == 1
+    assert len(emitted) == 1
+    assert len(documents.list_documents(db, tenant_id=certificate["tenant_id"])) == 1
+
+
+def test_timeout_is_not_rejection_and_blocks_automatic_resend(
+    db, certificate, document_root, monkeypatch
+):
+    _series(db, certificate["tenant_id"])
+    calls = []
+
+    def timeout(payload):
+        calls.append(payload)
+        raise GreAdapterTimeout("sin respuesta", code="ADAPTER_TIMEOUT")
+
+    monkeypatch.setattr(documents.adapter_client, "emit_despatch", timeout)
+    document = documents.create_document(
+        db,
+        tenant_id=certificate["tenant_id"],
+        idempotency_key="emit-timeout",
+        request=despatch_request(),
+        emit=True,
+        preflight_client=ReadyClient(),
+    )
+
+    assert document.transport_status == "TIMEOUT"
+    assert document.tax_status == "PENDING"
+    assert document.tax_status != "REJECTED"
+    again = documents.emit_document(
+        db,
+        tenant_id=certificate["tenant_id"],
+        document_id=document.id,
+        preflight_client=ReadyClient(),
+    )
+    assert again.id == document.id
+    assert again.transport_status == "TIMEOUT"
+    assert len(calls) == 1
+
+
+def test_unknown_status_requires_manual_review_without_resend(
+    db, certificate, document_root, monkeypatch
+):
+    _series(db, certificate["tenant_id"])
+    emitted = []
+    monkeypatch.setattr(
+        documents.adapter_client,
+        "emit_despatch",
+        lambda payload: (emitted.append(payload), emit_result())[1],
+    )
+    document = documents.create_document(
+        db,
+        tenant_id=certificate["tenant_id"],
+        idempotency_key="emit-unknown",
+        request=despatch_request(),
+        emit=True,
+        preflight_client=ReadyClient(),
+    )
+    monkeypatch.setattr(
+        documents.adapter_client, "despatch_status", lambda payload: status_result("42")
+    )
+    result = documents.reconcile_document(
+        db, tenant_id=certificate["tenant_id"], document_id=document.id
+    )
+    assert result.transport_status == "RECONCILING"
+    assert result.tax_status == "UNKNOWN"
+    assert len(emitted) == 1
+
+
+def test_tenants_cannot_read_emit_or_download_other_tenant_documents(
+    db, certificate, document_root, monkeypatch
+):
+    _series(db, certificate["tenant_id"])
+    monkeypatch.setattr(
+        documents.adapter_client, "emit_despatch", lambda payload: emit_result()
+    )
+    document = documents.create_document(
+        db,
+        tenant_id=certificate["tenant_id"],
+        idempotency_key="tenant-a",
+        request=despatch_request(),
+        emit=True,
+        preflight_client=ReadyClient(),
+    )
+
+    other_tenant = str(uuid.uuid4())
+    db.execute(
+        __import__("sqlalchemy").text("INSERT INTO tenants (id, slug) VALUES (:id, :slug)"),
+        {"id": other_tenant, "slug": "other-" + other_tenant[:8]},
+    )
+    db.commit()
+    _second_certificate(db, other_tenant)
+
+    assert documents.get_document(db, tenant_id=other_tenant, document_id=document.id) is None
+    with pytest.raises(GreNotFound):
+        documents.emit_document(
+            db,
+            tenant_id=other_tenant,
+            document_id=document.id,
+            preflight_client=ReadyClient(),
+        )
+    with pytest.raises(GreNotFound):
+        documents.reconcile_document(db, tenant_id=other_tenant, document_id=document.id)
+    assert documents.artifact(document, "xml") is not None
+    assert documents.get_document(db, tenant_id=other_tenant, document_id=document.id) is None
+
+
+def test_emit_refuses_to_resend_an_already_delivered_document(
+    db, certificate, document_root, monkeypatch
+):
+    _series(db, certificate["tenant_id"])
+    emitted = []
+    monkeypatch.setattr(
+        documents.adapter_client,
+        "emit_despatch",
+        lambda payload: (emitted.append(payload), emit_result())[1],
+    )
+    document = documents.create_document(
+        db,
+        tenant_id=certificate["tenant_id"],
+        idempotency_key="delivered",
+        request=despatch_request(),
+        emit=True,
+        preflight_client=ReadyClient(),
+    )
+    monkeypatch.setattr(
+        documents.adapter_client, "despatch_status", lambda payload: status_result("0")
+    )
+    documents.reconcile_document(
+        db, tenant_id=certificate["tenant_id"], document_id=document.id
+    )
+    result = documents.emit_document(
+        db,
+        tenant_id=certificate["tenant_id"],
+        document_id=document.id,
+        preflight_client=ReadyClient(),
+    )
+    assert result.tax_status == "ACCEPTED"
+    assert len(emitted) == 1

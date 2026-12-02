@@ -1,0 +1,157 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Librefact\GreenterAdapter\Gre;
+
+use DateTime;
+use Greenter\Model\Client\Client;
+use Greenter\Model\Company\Company;
+use Greenter\Model\Despatch\Despatch;
+use Greenter\Model\Despatch\DespatchDetail;
+use Greenter\Model\Despatch\Direction;
+use Greenter\Model\Despatch\Shipment;
+
+/**
+ * Maps an internal GRE Remitente 09 payload to the public Greenter model.
+ *
+ * The mapper is pure: it never touches credentials, the filesystem or SUNAT.
+ */
+final class GreDespatchMapper
+{
+    private const TYPES = ['09', '31'];
+    private const SERIES_PATTERN = '/^[TV][0-9]{3}$/';
+
+    /**
+     * @param array<string, mixed> $payload
+     * @return array<int, array{code:string,message:string}>
+     */
+    public function validate(array $payload): array
+    {
+        $errors = [];
+        $required = ['environment', 'issuer_ruc', 'document_type', 'series', 'number', 'issue_date', 'recipient', 'shipment', 'items'];
+        foreach ($required as $field) {
+            if (!array_key_exists($field, $payload) || $payload[$field] === '' || $payload[$field] === null) {
+                $errors[] = ['code' => 'MISSING_FIELD', 'message' => 'Falta el campo obligatorio: '.$field];
+            }
+        }
+
+        $type = (string) ($payload['document_type'] ?? '');
+        if ($type !== '' && !in_array($type, self::TYPES, true)) {
+            $errors[] = ['code' => 'INVALID_DOCUMENT_TYPE', 'message' => 'El tipo de guía debe ser 09 o 31.'];
+        }
+        if ($type === '31') {
+            $errors[] = ['code' => 'GRE_31_NOT_READY', 'message' => 'GRE Transportista 31 no está habilitado en este corte.'];
+        }
+
+        $ruc = (string) ($payload['issuer_ruc'] ?? '');
+        if ($ruc !== '' && preg_match('/^[0-9]{11}$/', $ruc) !== 1) {
+            $errors[] = ['code' => 'INVALID_ISSUER_RUC', 'message' => 'El RUC emisor debe tener 11 dígitos.'];
+        }
+
+        $series = (string) ($payload['series'] ?? '');
+        if ($series !== '' && preg_match(self::SERIES_PATTERN, $series) !== 1) {
+            $errors[] = ['code' => 'INVALID_SERIES', 'message' => 'La serie GRE debe tener el formato T### o V###.'];
+        }
+        if ($series !== '' && $type === '09' && strpos($series, 'T') !== 0) {
+            $errors[] = ['code' => 'INVALID_SERIES', 'message' => 'El tipo 09 requiere una serie T###.'];
+        }
+        if ($series !== '' && $type === '31' && strpos($series, 'V') !== 0) {
+            $errors[] = ['code' => 'INVALID_SERIES', 'message' => 'El tipo 31 requiere una serie V###.'];
+        }
+
+        $number = $payload['number'] ?? null;
+        if (!is_int($number) && !(is_string($number) && ctype_digit($number))) {
+            $errors[] = ['code' => 'INVALID_NUMBER', 'message' => 'El correlativo GRE debe ser un entero positivo.'];
+        } elseif ((int) $number < 1) {
+            $errors[] = ['code' => 'INVALID_NUMBER', 'message' => 'El correlativo GRE debe ser mayor que cero.'];
+        }
+
+        $recipient = $payload['recipient'] ?? null;
+        if (!is_array($recipient)) {
+            $errors[] = ['code' => 'INVALID_RECIPIENT', 'message' => 'El destinatario GRE es obligatorio.'];
+        } else {
+            foreach (['doc_type', 'doc_number', 'name'] as $field) {
+                if (!isset($recipient[$field]) || trim((string) $recipient[$field]) === '') {
+                    $errors[] = ['code' => 'INVALID_RECIPIENT', 'message' => 'El destinatario requiere '.$field.'.'];
+                }
+            }
+            $document = (string) ($recipient['doc_number'] ?? '');
+            if ($document !== '' && preg_match('/^[0-9]{8,11}$/', $document) !== 1) {
+                $errors[] = ['code' => 'INVALID_RECIPIENT', 'message' => 'El documento del destinatario no es válido.'];
+            }
+        }
+
+        $shipment = $payload['shipment'] ?? null;
+        if (!is_array($shipment)) {
+            $errors[] = ['code' => 'INVALID_SHIPMENT', 'message' => 'El traslado GRE es obligatorio.'];
+        } else {
+            foreach (['transfer_code', 'transfer_mode', 'transfer_date', 'weight_total', 'weight_unit', 'departure', 'arrival'] as $field) {
+                if (!isset($shipment[$field]) || $shipment[$field] === '' || $shipment[$field] === null) {
+                    $errors[] = ['code' => 'INVALID_SHIPMENT', 'message' => 'El traslado requiere '.$field.'.'];
+                }
+            }
+            foreach (['departure', 'arrival'] as $direction) {
+                $value = $shipment[$direction] ?? null;
+                if (!is_array($value) || !isset($value['ubigeo']) || preg_match('/^[0-9]{6}$/', (string) $value['ubigeo']) !== 1) {
+                    $errors[] = ['code' => 'INVALID_SHIPMENT', 'message' => 'El ubigeo de '.$direction.' debe tener 6 dígitos.'];
+                }
+            }
+        }
+
+        $items = $payload['items'] ?? null;
+        if (!is_array($items) || $items === []) {
+            $errors[] = ['code' => 'INVALID_ITEMS', 'message' => 'La guía requiere al menos un bien trasladado.'];
+        }
+
+        return $errors;
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     */
+    public function map(array $payload): Despatch
+    {
+        $company = (new Company())
+            ->setRuc((string) $payload['issuer_ruc'])
+            ->setRazonSocial((string) ($payload['issuer_name'] ?? 'EMISOR PRUEBA SAC'));
+
+        $recipient = $payload['recipient'];
+        $client = (new Client())
+            ->setTipoDoc((string) $recipient['doc_type'])
+            ->setNumDoc((string) $recipient['doc_number'])
+            ->setRznSocial((string) $recipient['name']);
+
+        $shipment = $payload['shipment'];
+        $departure = $shipment['departure'];
+        $arrival = $shipment['arrival'];
+        $envio = (new Shipment())
+            ->setCodTraslado((string) $shipment['transfer_code'])
+            ->setModTraslado((string) $shipment['transfer_mode'])
+            ->setFecTraslado(new DateTime((string) $shipment['transfer_date']))
+            ->setPesoTotal((float) $shipment['weight_total'])
+            ->setUndPesoTotal((string) $shipment['weight_unit'])
+            ->setPartida(new Direction((string) $departure['ubigeo'], (string) ($departure['address'] ?? 'PARTIDA PRUEBA')))
+            ->setLlegada(new Direction((string) $arrival['ubigeo'], (string) ($arrival['address'] ?? 'LLEGADA PRUEBA')));
+
+        $details = [];
+        foreach ($payload['items'] as $item) {
+            $details[] = (new DespatchDetail())
+                ->setCodigo((string) ($item['code'] ?? 'P001'))
+                ->setDescripcion((string) ($item['description'] ?? 'BIEN DE PRUEBA'))
+                ->setCantidad((float) ($item['quantity'] ?? 1))
+                ->setUnidad((string) ($item['unit'] ?? 'NIU'));
+        }
+
+        return (new Despatch())
+            ->setVersion('2022')
+            ->setTipoDoc((string) $payload['document_type'])
+            ->setSerie((string) $payload['series'])
+            ->setCorrelativo((string) $payload['number'])
+            ->setFechaEmision(new DateTime((string) $payload['issue_date']))
+            ->setCompany($company)
+            ->setDestinatario($client)
+            ->setEnvio($envio)
+            ->setDetails($details);
+    }
+}

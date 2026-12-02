@@ -1,0 +1,401 @@
+from __future__ import annotations
+
+import json
+import re
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session
+
+from plugins.gre.backend.errors import (
+    GreAdapterTimeout,
+    GreConflict,
+    GreNotFound,
+    GreNotReady,
+)
+from plugins.gre.backend.models import GreDocument, GreSeries
+from plugins.gre.backend.services import adapter_client, artifacts, preflight
+
+SERIES_PATTERN = re.compile(r"^[TV][0-9]{3}$")
+SENT_TRANSPORT_STATES = ("SENT", "TIMEOUT", "RECONCILING", "DELIVERED", "TRANSPORT_ERROR")
+FINAL_TAX_STATES = ("ACCEPTED", "ACCEPTED_WITH_OBSERVATIONS", "REJECTED")
+
+
+class ConflictError(GreConflict):
+    pass
+
+
+def _canonical(data: dict) -> str:
+    return json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def _digest(data: dict) -> str:
+    import hashlib
+
+    return hashlib.sha256(_canonical(data).encode()).hexdigest()
+
+
+def _normalized_request(request: dict) -> dict:
+    return {key: value for key, value in request.items() if key != "emit" and value is not None}
+
+
+def _validate_payload(request: dict) -> None:
+    document_type = str(request.get("document_type") or "09")
+    series = str(request.get("series") or "")
+    if document_type not in ("09", "31"):
+        raise ValueError("El tipo de guía debe ser 09 o 31")
+    if SERIES_PATTERN.match(series) is None:
+        raise ValueError("La serie GRE debe tener el formato T### o V###")
+    if document_type == "09" and not series.startswith("T"):
+        raise ValueError("El tipo 09 requiere una serie T###")
+    if not re.match(r"^\d{4}-\d{2}-\d{2}$", str(request.get("issue_date") or "")):
+        raise ValueError("La fecha de emisión GRE debe tener formato AAAA-MM-DD")
+    recipient = request.get("recipient")
+    if not isinstance(recipient, dict):
+        raise ValueError("El destinatario GRE es obligatorio")
+    for field in ("doc_type", "doc_number", "name"):
+        if not str(recipient.get(field) or "").strip():
+            raise ValueError(f"El destinatario requiere {field}")
+    shipment = request.get("shipment")
+    if not isinstance(shipment, dict):
+        raise ValueError("El traslado GRE es obligatorio")
+    for field in ("transfer_code", "transfer_mode", "transfer_date", "weight_total", "weight_unit", "departure", "arrival"):
+        if shipment.get(field) in (None, ""):
+            raise ValueError(f"El traslado requiere {field}")
+    items = request.get("items")
+    if not isinstance(items, list) or not items:
+        raise ValueError("La guía requiere al menos un bien trasladado")
+
+
+def _snapshot(request: dict, *, issuer_ruc: str, environment: str, number: int) -> dict:
+    return {
+        "environment": environment,
+        "issuer_ruc": issuer_ruc,
+        "issuer_name": request.get("issuer_name") or "EMISOR PRUEBA SAC",
+        "document_type": request.get("document_type") or "09",
+        "series": request["series"],
+        "number": number,
+        "issue_date": request["issue_date"],
+        "recipient": request["recipient"],
+        "shipment": request["shipment"],
+        "items": request["items"],
+    }
+
+
+def _find_by_idempotency(
+    db: Session, *, tenant_id: str, environment: str, idempotency_key: str
+) -> GreDocument | None:
+    return db.scalar(
+        select(GreDocument).where(
+            GreDocument.tenant_id == tenant_id,
+            GreDocument.environment == environment,
+            GreDocument.idempotency_key == idempotency_key,
+        )
+    )
+
+
+def _reserve_number(
+    db: Session,
+    *,
+    tenant_id: str,
+    issuer_ruc: str,
+    environment: str,
+    document_type: str,
+    series: str,
+) -> int:
+    statement = (
+        update(GreSeries)
+        .where(
+            GreSeries.tenant_id == tenant_id,
+            GreSeries.issuer_ruc == issuer_ruc,
+            GreSeries.environment == environment,
+            GreSeries.document_type == document_type,
+            GreSeries.series == series,
+            GreSeries.enabled.is_(True),
+        )
+        .values(next_number=GreSeries.next_number + 1)
+        .returning(GreSeries.next_number - 1)
+    )
+    number = db.execute(statement).scalar_one_or_none()
+    if number is None:
+        raise ValueError("Serie GRE habilitada no encontrada")
+    return int(number)
+
+
+def _persist_artifacts(document: GreDocument, result: dict) -> None:
+    if result.get("xml_base64"):
+        document.xml_path, document.xml_hash = artifacts.store(document, "xml", str(result["xml_base64"]))
+    if result.get("zip_base64"):
+        document.zip_path, document.zip_hash = artifacts.store(document, "zip", str(result["zip_base64"]))
+    if result.get("cdr_zip_base64"):
+        document.cdr_path, document.cdr_hash = artifacts.store(document, "cdr", str(result["cdr_zip_base64"]))
+
+
+def _apply_emit_result(document: GreDocument, result: dict) -> None:
+    _persist_artifacts(document, result)
+    document.response_json = _canonical(result)
+    document.ticket = str(result["ticket"]) if result.get("ticket") else None
+    if result.get("success") is True and document.ticket:
+        document.transport_status = "SENT"
+        document.tax_status = "PENDING"
+        return
+    if result.get("timeout") is True:
+        document.transport_status = "TIMEOUT"
+    else:
+        document.transport_status = "TRANSPORT_ERROR"
+    document.tax_status = "PENDING"
+
+
+def _emit(db: Session, document: GreDocument) -> None:
+    document.doc_status = "ISSUED"
+    document.transport_status = "SENDING"
+    document.attempt_count += 1
+    document.last_attempt_at = datetime.now(UTC)
+    db.flush()
+    try:
+        result = adapter_client.emit_despatch(json.loads(document.snapshot_json))
+    except GreAdapterTimeout as exc:
+        document.transport_status = "TIMEOUT"
+        document.tax_status = "PENDING"
+        document.response_json = _canonical({"timeout": True, "code": exc.code})
+        db.flush()
+        return
+    except Exception as exc:  # noqa: BLE001 - never treat transport failure as rejection
+        document.transport_status = "TRANSPORT_ERROR"
+        document.tax_status = "PENDING"
+        document.response_json = _canonical({"transport_error": str(exc)})
+        db.flush()
+        return
+    _apply_emit_result(document, result)
+    db.flush()
+
+
+def create_document(
+    db: Session,
+    *,
+    tenant_id: str,
+    idempotency_key: str,
+    request: dict,
+    emit: bool = False,
+    preflight_client: Any | None = None,
+) -> GreDocument:
+    env = preflight.environment(str(request.get("environment") or ""))
+    document_type = str(request.get("document_type") or "09")
+    if document_type == "31":
+        raise GreNotReady(
+            "GRE Transportista 31 no está habilitado en este corte.",
+            code="GRE_31_NOT_READY",
+        )
+
+    normalized = _normalized_request(request)
+    digest = _digest(normalized)
+
+    existing = _find_by_idempotency(
+        db, tenant_id=tenant_id, environment=env, idempotency_key=idempotency_key
+    )
+    if existing is not None:
+        if existing.payload_hash != digest:
+            raise GreConflict(
+                "Idempotency-Key ya fue usada con otro payload.", code="IDEMPOTENCY_CONFLICT"
+            )
+        if emit:
+            emit_document(
+                db,
+                tenant_id=tenant_id,
+                document_id=existing.id,
+                preflight_client=preflight_client,
+            )
+        return existing
+
+    _validate_payload(normalized)
+    if emit and env == "PRODUCTION":
+        raise GreNotReady(
+            "La emisión GRE contra producción no está habilitada en este corte.",
+            code="GRE_PRODUCTION_NOT_READY",
+        )
+
+    ruc, env = preflight.require_ready(
+        db, tenant_id=tenant_id, environment_value=env, client=preflight_client
+    )
+
+    existing = _find_by_idempotency(
+        db, tenant_id=tenant_id, environment=env, idempotency_key=idempotency_key
+    )
+    if existing is not None:
+        if existing.payload_hash != digest:
+            raise GreConflict(
+                "Idempotency-Key ya fue usada con otro payload.", code="IDEMPOTENCY_CONFLICT"
+            )
+        return existing
+
+    number = _reserve_number(
+        db,
+        tenant_id=tenant_id,
+        issuer_ruc=ruc,
+        environment=env,
+        document_type=document_type,
+        series=str(normalized["series"]),
+    )
+    snapshot = _snapshot(normalized, issuer_ruc=ruc, environment=env, number=number)
+
+    document = GreDocument(
+        tenant_id=tenant_id,
+        environment=env,
+        issuer_ruc=ruc,
+        document_type=document_type,
+        series=str(normalized["series"]),
+        number=number,
+        doc_status="DRAFT",
+        transport_status="PENDING",
+        tax_status="PENDING",
+        idempotency_key=idempotency_key,
+        snapshot_json=_canonical(snapshot),
+        payload_hash=digest,
+    )
+    db.add(document)
+    db.flush()
+
+    if emit:
+        _emit(db, document)
+    return document
+
+
+def get_document(db: Session, *, tenant_id: str, document_id: str) -> GreDocument | None:
+    return db.scalar(
+        select(GreDocument).where(
+            GreDocument.id == document_id,
+            GreDocument.tenant_id == tenant_id,
+        )
+    )
+
+
+def list_documents(
+    db: Session,
+    *,
+    tenant_id: str,
+    environment: str | None = None,
+    document_type: str | None = None,
+    transport_status: str | None = None,
+    tax_status: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> list[GreDocument]:
+    statement = select(GreDocument).where(GreDocument.tenant_id == tenant_id)
+    if environment:
+        statement = statement.where(GreDocument.environment == preflight.environment(environment))
+    if document_type:
+        statement = statement.where(GreDocument.document_type == document_type)
+    if transport_status:
+        statement = statement.where(GreDocument.transport_status == transport_status)
+    if tax_status:
+        statement = statement.where(GreDocument.tax_status == tax_status)
+    statement = (
+        statement.order_by(GreDocument.created_at.desc()).limit(limit).offset(offset)
+    )
+    return list(db.scalars(statement))
+
+
+def emit_document(
+    db: Session,
+    *,
+    tenant_id: str,
+    document_id: str,
+    preflight_client: Any | None = None,
+) -> GreDocument:
+    document = get_document(db, tenant_id=tenant_id, document_id=document_id)
+    if document is None:
+        raise GreNotFound("Guía GRE no encontrada", code="DOCUMENT_NOT_FOUND")
+    if document.document_type == "31":
+        raise GreNotReady(
+            "GRE Transportista 31 no está habilitado en este corte.",
+            code="GRE_31_NOT_READY",
+        )
+    if document.doc_status == "ISSUED" and document.transport_status in SENT_TRANSPORT_STATES:
+        return document
+    if document.transport_status != "PENDING":
+        raise GreConflict(
+            "La guía no está en estado PENDING; no se reenvía.", code="DOCUMENT_NOT_EMITTABLE"
+        )
+    if document.environment != "BETA":
+        raise GreNotReady(
+            "La emisión GRE contra producción no está habilitada en este corte.",
+            code="GRE_PRODUCTION_NOT_READY",
+        )
+
+    ruc, _ = preflight.require_ready(
+        db, tenant_id=tenant_id, environment_value=document.environment, client=preflight_client
+    )
+    if ruc != document.issuer_ruc:
+        raise GreConflict(
+            "El RUC del documento no coincide con el certificado del tenant.",
+            code="ISSUER_IDENTITY_MISMATCH",
+        )
+
+    _emit(db, document)
+    return document
+
+
+def _apply_status_result(document: GreDocument, result: dict) -> None:
+    _persist_artifacts(document, result)
+    document.response_json = _canonical(result)
+    code = str(result.get("code") or "")
+    if code in ("0", "99"):
+        document.cdr_code = code
+    document.cdr_description = result.get("description") or document.cdr_description
+    observations = result.get("observations") or []
+    if isinstance(observations, list) and observations:
+        document.cdr_observations_json = _canonical({"observations": observations})
+    if code == "0":
+        document.transport_status = "DELIVERED"
+        document.tax_status = (
+            "ACCEPTED_WITH_OBSERVATIONS" if observations else "ACCEPTED"
+        )
+    elif code == "99":
+        document.transport_status = "DELIVERED"
+        document.tax_status = "REJECTED"
+    elif code == "98":
+        document.transport_status = "SENT"
+        document.tax_status = "PENDING"
+    else:
+        document.transport_status = "RECONCILING"
+        document.tax_status = "UNKNOWN"
+
+
+def reconcile_document(db: Session, *, tenant_id: str, document_id: str) -> GreDocument:
+    document = get_document(db, tenant_id=tenant_id, document_id=document_id)
+    if document is None:
+        raise GreNotFound("Guía GRE no encontrada", code="DOCUMENT_NOT_FOUND")
+    if document.tax_status in FINAL_TAX_STATES:
+        return document
+    if not document.ticket:
+        raise GreConflict(
+            "La guía no tiene ticket SUNAT para conciliar.", code="TICKET_NOT_AVAILABLE"
+        )
+
+    try:
+        result = adapter_client.despatch_status(
+            {
+                "environment": document.environment,
+                "issuer_ruc": document.issuer_ruc,
+                "ticket": document.ticket,
+            }
+        )
+    except GreAdapterTimeout:
+        document.transport_status = "RECONCILING"
+        document.tax_status = "UNKNOWN"
+        db.flush()
+        return document
+    except Exception:  # noqa: BLE001 - consultation failure never re-sends
+        document.transport_status = "RECONCILING"
+        document.tax_status = "UNKNOWN"
+        db.flush()
+        return document
+
+    _apply_status_result(document, result)
+    db.flush()
+    return document
+
+
+def artifact(document: GreDocument, kind: str) -> tuple[str, str, bytes] | None:
+    return artifacts.read(document, kind)

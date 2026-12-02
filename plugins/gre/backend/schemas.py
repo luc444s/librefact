@@ -1,0 +1,111 @@
+from __future__ import annotations
+
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class Recipient(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    doc_type: str = Field(min_length=1, max_length=1)
+    doc_number: str = Field(pattern=r"^[0-9]{8,11}$")
+    name: str = Field(min_length=1, max_length=200)
+
+
+class Direction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ubigeo: str = Field(pattern=r"^[0-9]{6}$")
+    address: str = Field(default="", max_length=200)
+
+
+class Shipment(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    transfer_code: str = Field(min_length=1, max_length=2)
+    transfer_mode: str = Field(min_length=1, max_length=2)
+    transfer_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    weight_total: float = Field(gt=0)
+    weight_unit: str = Field(min_length=1, max_length=3)
+    departure: Direction
+    arrival: Direction
+
+
+class DespatchItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(default="P001", max_length=50)
+    description: str = Field(min_length=1, max_length=500)
+    quantity: float = Field(gt=0)
+    unit: str = Field(default="NIU", max_length=3)
+
+
+class DespatchCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    environment: str = Field(pattern=r"^(?i:beta|production)$")
+    document_type: str = Field(default="09", pattern=r"^(09|31)$")
+    series: str = Field(pattern=r"^[TV][0-9]{3}$")
+    issue_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    issuer_name: str | None = Field(default=None, max_length=200)
+    recipient: Recipient
+    shipment: Shipment
+    items: list[DespatchItem] = Field(min_length=1, max_length=100)
+    emit: bool = False
+
+
+class SeriesCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    environment: str = Field(pattern=r"^(?i:beta|production)$")
+    document_type: str = Field(pattern=r"^(09|31)$")
+    series: str = Field(pattern=r"^[TV][0-9]{3}$")
+    next_number: int | None = Field(default=None, ge=1)
+    enabled: bool = True
+
+
+class SeriesRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    environment: str
+    issuer_ruc: str
+    document_type: str
+    series: str
+    next_number: int
+    enabled: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class DespatchRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    environment: str
+    issuer_ruc: str
+    document_type: str
+    series: str
+    number: int
+    doc_status: str
+    transport_status: str
+    tax_status: str
+    ticket: str | None
+    attempt_count: int
+    xml_hash: str | None
+    zip_hash: str | None
+    cdr_hash: str | None
+    cdr_code: str | None
+    cdr_description: str | None
+    has_xml: bool
+    has_zip: bool
+    has_cdr: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class ArtifactRead(BaseModel):
+    filename: str
+    mime_type: str
+    content_base64: str
