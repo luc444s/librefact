@@ -24,6 +24,10 @@ remisión). El dominio y el transporte se unificaron en una sola A.SPEC (0059)
 porque un dominio sin transporte no demuestra una verdad fiscal completa. El
 tipo `31` queda bloqueado hasta cerrar XSD/reglas.
 
+La **UI queda al final (0060)**: no se implementa frontend hasta que el backend
+de 0059, 0061 y 0062 esté preparado. Por eso el orden de trabajo es
+`0061 → 0062 → 0060`, aunque el corte de UI/E2E conserve el número 0060.
+
 ## Estado del frente fiscal
 
 | A.SPEC | Tema | Estado | Evidencia / commit | Siguiente acción |
@@ -60,12 +64,13 @@ tipo `31` queda bloqueado hasta cerrar XSD/reglas.
 | Corte | Objetivo | Depende de | Estado |
 |---|---|---|---|
 | 0059 | **Dominio + transporte GRE Remitente `09`**: modelo, persistencia, series `T###`/`V###`, reserva atómica de correlativo tras `preflight READY`, OAuth2, envío, ticket, polling `98/99/0`, CDR, conciliación e idempotencia | 0057, 0058 | 📝 |
-| 0060 | UI GRE: configuración de series y credenciales, emisión y consulta de guías | 0059 | ⏳ |
-| 0061 | GRE Transportista `31` | XSD/reglas oficiales | 🔒 |
-| 0062 | Baja, contingencia y GRE por evento | Operación oficial SUNAT | ⏳ |
+| 0061 | GRE Transportista `31` (backend) | XSD/reglas oficiales | 🔒 |
+| 0062 | Baja, contingencia y GRE por evento (backend) | Operación oficial SUNAT | ⏳ |
+| 0060 | **UI GRE + E2E real final**: configuración de series/credenciales, emisión y consulta; prueba E2E real con backend ya preparado | 0059, 0061, 0062 | ⏳ |
 
 > La antigua separación 0059 (dominio) + 0060 (transporte) quedó fusionada en la
-> 0059. Los cortes posteriores se renumeraron para no dejar huecos.
+> 0059. La UI se movió al final (0060) porque no se implementa frontend sin
+> backend preparado. Orden de ejecución: `0059 → 0061 → 0062 → 0060`.
 
 Reglas para estos cortes:
 
