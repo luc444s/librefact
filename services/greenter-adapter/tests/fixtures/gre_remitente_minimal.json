@@ -1,0 +1,14 @@
+{
+  "tipoDoc": "09",
+  "serie": "T001",
+  "correlativo": "1",
+  "emisorRuc": "20123456789",
+  "destinatarioRuc": "20987654321",
+  "motivo": "01",
+  "modalidad": "02",
+  "partidaUbigeo": "150101",
+  "llegadaUbigeo": "150122",
+  "pesoTotal": 1.0,
+  "unidadPeso": "KGM",
+  "bien": {"codigo": "P001", "descripcion": "BIEN DE PRUEBA", "cantidad": 1, "unidad": "NIU"}
+}
