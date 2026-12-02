@@ -235,7 +235,7 @@ structural_constraints:
 - Requirement: GRE-001 §7 — credenciales Client ID/Secret cifradas, aisladas y nunca expuestas; preflight previo a numeración
 - owner: OpenCode main thread
 - approver: Lucas
-- Commit: pendiente
+- Commit: `39278f1`
 - Deployment: requiere provisionar `LIBREFACT_GRE_SECRET_KEY` y volumen persistente antes de habilitar rutas
 
 ## Definition of Done
