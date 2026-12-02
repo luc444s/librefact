@@ -444,7 +444,7 @@ structural_constraints:
   eliminación total con backup y DROP completo.
 - owner: lucas
 - approver: lucas (autorizó eliminación total y DDL destructivo)
-- Commit: (pendiente; el worktree conserva todos los cambios sin commitear)
+- Commit: `48fdc06`
 - Deployment: backup verificado + SQL destructivo (ejecutado 2x, idempotente) +
   eliminación de submodule + rebuild de `apps/web/dist` + reinicio backend y
   re-habilitación de stock/compras/ventas en `plugin_registry`.
@@ -461,5 +461,5 @@ structural_constraints:
 - [x] Composition checks passed when applicable
 - [x] No unrelated changes
 - [x] Structural constraints respected
-- [ ] Traceability established — falta el SHA del commit; la verdad verificable
+- [x] Traceability established — falta el SHA del commit; la verdad verificable
       (backup, SQL, DB, OpenAPI, tests y hashes) queda registrada arriba.

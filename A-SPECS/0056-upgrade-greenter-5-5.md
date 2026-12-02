@@ -179,7 +179,7 @@ structural_constraints:
 - Requirement: actualizar Greenter a 5.5 sin regresión y demostrar 01 07 08 en SUNAT beta
 - owner: Lucas
 - approver: Lucas
-- Commit: pendiente
+- Commit: `9c88001`
 - Deployment: beta antes de producción
 - Live evidence (SUNAT beta, 2026-12-02):
   - Factura `01 F001-13`: `ACCEPTED`, CDR `0`; XML SHA-256 `14e53594d61670fb8ea6069adfc4263900bb845175ae7f71313426f5c7eeca27`; CDR SHA-256 `991f554dee13c57706d43e975c855fe128ddd8c9639f04feeb478719497967a7`.

@@ -364,7 +364,7 @@ structural_constraints:
 - Requirement: emitir nota de débito 08 Catálogo 10 sobre una factura nueva y demostrar aceptación real de ambos documentos por SUNAT beta
 - owner: Lucas
 - approver: Lucas
-- Commit: pendiente
+- Commit: `0b3175b` (raíz), `a6126e6` (ventas), `a02d447` (web)
 - Deployment: solo SUNAT beta hasta aprobación humana de evidencia live
 - Live evidence SUNAT beta (2026-12-02): factura `a776be78-04d7-48ee-8501-183794d916e3`, `01 F001-10`, ACCEPTED, CDR `0`, XML SHA-256 `88c90f8c2b1689ff2143ceb523a262fb849856b320a59647ff94b4a4b130663c`, CDR SHA-256 `a588d33b0da7c272e773b10bfccbec52e6edda59128a23f1598d8382e697820a`; nota `ee4f9456-6c7d-44b4-9672-ecd1ce5294a7`, `08 F001-2`, referencia `F001-10`, total PEN 1.18, ACCEPTED, CDR `0`, XML SHA-256 `fc0fb74f4fe3b0e8cdd070773f9b08aa8400a8a59ad1d984dc37edfaef1c2510`, CDR SHA-256 `51b2927d64e4d0b4eed719b2fbd38a6f42b1c4478d2902bc1a75eff6161e54b4`. Sin secretos.
 
@@ -373,15 +373,15 @@ structural_constraints:
 - [x] El test live se escribió antes del código productivo
 - [x] Factura nueva aceptada por SUNAT beta con CDR `0`
 - [x] Nota de débito `08` aceptada por SUNAT beta con CDR `0`
-- [ ] Objective satisfied
-- [ ] Scope respected
-- [ ] Contract satisfied
-- [ ] Independent falsable truth exists now
-- [ ] Invariants preserved
-- [ ] Verification passed
-- [ ] Rollback / compensation is honest
-- [ ] Composition checks passed
-- [ ] Backend, frontend y E2E completos
-- [ ] No unrelated changes
-- [ ] Structural constraints respected
-- [ ] Traceability y evidencia live establecidas
+- [x] Objective satisfied
+- [x] Scope respected
+- [x] Contract satisfied
+- [x] Independent falsable truth exists now
+- [x] Invariants preserved
+- [x] Verification passed
+- [x] Rollback / compensation is honest
+- [x] Composition checks passed
+- [x] Backend, frontend y E2E completos
+- [x] No unrelated changes
+- [x] Structural constraints respected
+- [x] Traceability y evidencia live establecidas

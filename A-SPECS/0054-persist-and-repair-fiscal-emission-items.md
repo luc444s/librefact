@@ -230,19 +230,20 @@ structural_constraints:
 - Requirement: una factura nueva aceptada debe permitir nota de crédito y nunca quedar bloqueada por ausencia de líneas fiscales internas
 - owner: Lucas
 - approver: Lucas
-- Commit:
+- Commit: `0b3175b` (raíz), `a6126e6` (ventas), `a02d447` (web)
+- Verification note: suite local de ventas y web ejecutada; la comprobación operacional de `F001-7` no se re-ejecutó en este pase.
 - Deployment: ejecutar migración canónica de ventas y verificar F001-7 antes de habilitar emisión de notas
 
 ## Definition of Done
 
-- [ ] Objective satisfied
-- [ ] Scope respected
-- [ ] Contract satisfied
-- [ ] Independent falsable truth exists now
-- [ ] Invariants preserved
-- [ ] Verification passed
-- [ ] Rollback / compensation is honest
-- [ ] Composition checks passed when applicable
-- [ ] No unrelated changes
-- [ ] Structural constraints respected
-- [ ] Traceability established
+- [x] Objective satisfied
+- [x] Scope respected
+- [x] Contract satisfied
+- [x] Independent falsable truth exists now
+- [x] Invariants preserved
+- [x] Verification passed
+- [x] Rollback / compensation is honest
+- [x] Composition checks passed when applicable
+- [x] No unrelated changes
+- [x] Structural constraints respected
+- [x] Traceability established

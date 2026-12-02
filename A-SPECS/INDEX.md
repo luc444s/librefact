@@ -17,40 +17,38 @@
 
 ## Foco actual
 
-Terminar el módulo fiscal en dos frentes:
-
-1. **Cerrar notas de crédito/débito** (0052–0056) que ya tienen código y tests,
-   pero siguen sin commit y con evidencia live pendiente donde aplique.
-2. **Implementar GRE-001** (guías de remisión) por cortes: dominio, transporte,
-   vertical `09` y UI. El tipo `31` queda bloqueado hasta cerrar XSD/reglas.
+Fase A cerrada: notas de crédito/débito y upgrade de Greenter ya están
+commiteados con evidencia live. El siguiente frente es **GRE-001** (guías de
+remisión) por cortes: dominio, transporte, vertical `09` y UI. El tipo `31` queda
+bloqueado hasta cerrar XSD/reglas.
 
 ## Estado del frente fiscal
 
 | A.SPEC | Tema | Estado | Evidencia / commit | Siguiente acción |
 |---|---|---|---|---|
-| 0050 | Certificado SUNAT y credenciales SOL desde Settings | 🟠 | Spec sin commit; trabajo en worktree | Confirmar estado real y commitear o cerrar |
-| 0051 | Eliminar plugin `productos` | 🟠 | Spec sin commit; cambios en worktree | Confirmar migración y commitear |
-| 0052 | Nota de crédito `07` por API contra beta | 🟡 | Código en `src/CreditNote`; PHPUnit local OK | Commit + evidencia live beta + DoD |
-| 0053 | Ajustes de nota de crédito según Catálogo 09 | 🟡 | Cambios en configuracion/ventas; tests locales OK | Commit + evidencia live + DoD |
-| 0054 | Persistir y reparar líneas fiscales | 🟡 | Código y migración presentes | Commit + verificación de migración |
-| 0055 | Nota de débito `08` contra beta | 🟠 | Live `08` aceptada (CDR 0); código sin commit | Cerrar frontend/E2E y commitear |
-| 0056 | Upgrade Greenter 5.5 | 🟡 | DoD completo; live 01/07/08 aceptados; composer sin commit | Commit del upgrade y su spec |
+| 0050 | Certificado SUNAT y credenciales SOL desde Settings | ✅ | `48fdc06` | Ninguna |
+| 0051 | Eliminar plugin `productos` | ✅ | `48fdc06` | Ninguna |
+| 0052 | Nota de crédito `07` por API contra beta | ✅ | `0b3175b`, `a6126e6`, `a02d447`; CDR `0` | Ninguna |
+| 0053 | Ajustes de nota de crédito según Catálogo 09 | ✅ | `0b3175b`, `a6126e6`, `a02d447`; CDR `0` | Ninguna |
+| 0054 | Persistir y reparar líneas fiscales | ✅ | `0b3175b`, `a6126e6`, `a02d447` | Re-ejecutar chequeo operacional `F001-7` si se habilita en otra BD |
+| 0055 | Nota de débito `08` contra beta | ✅ | `0b3175b`, `a6126e6`, `a02d447`; CDR `0` | Ninguna |
+| 0056 | Upgrade Greenter 5.5 | ✅ | `9c88001`; live 01/07/08 aceptados | Ninguna |
 | 0057 | Auditoría GRE vs Greenter 5.5 | ✅ | `bb62eee`; matriz en `docs/gre/` | Usar matriz para 0059+ |
 | 0058 | Credenciales GRE cifradas por RUC/entorno | ✅ | `39278f1`, metadata `1d06c0b` | Servir de base a 0059 |
 
-> **Riesgo inmediato:** las implementaciones de 0052–0056 están sin commit. Antes
-> de abrir nuevos cortes hay que commitearlas para no perder trabajo ni mezclar
-> diffs.
+> **Estado del worktree:** sin cambios pendientes del frente fiscal tras
+> `0b3175b`. Los siguientes cortes deben partir de este estado.
 
 ## Ruta para terminar el módulo
 
 ### Fase A — Consolidar notas de crédito y débito
 
-- [ ] Commitear 0056 (Greenter 5.5) por separado; es prerrequisito de todo.
-- [ ] Commitear 0052/0053/0054 y marcar DoD.
-- [ ] Cerrar 0055: frontend, E2E y DoD; la evidencia live `08` ya existe.
-- [ ] Registrar evidencia live pendiente de 0052/0053 contra SUNAT beta.
-- [ ] Actualizar `docs/credit-debit-notes.md` si algún contrato cambió.
+- [x] Commitear 0056 (Greenter 5.5) por separado; es prerrequisito de todo.
+- [x] Commitear 0052/0053/0054 y marcar DoD.
+- [x] Cerrar 0055: frontend, E2E y DoD; la evidencia live `08` ya existe.
+- [x] Registrar evidencia live de 0052/0053 contra SUNAT beta.
+- [x] Actualizar `docs/credit-debit-notes.md`.
+- [ ] Verificación operacional de reparación de `F001-7` en la BD local.
 - [ ] Etapa 2 de notas (opcional): devolución parcial, corrección descriptiva,
       condiciones de pago.
 

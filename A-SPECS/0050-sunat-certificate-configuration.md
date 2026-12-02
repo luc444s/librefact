@@ -582,7 +582,7 @@ structural_constraints:
   passwords, reusing the existing Greenter adapter.
 - owner: Lucas
 - approver: Lucas (human approval given 2026-12-01)
-- Commit: pendiente (working tree, sin commit por indicación de la tarea)
+- Commit: `48fdc06`
 - BASE_SHA: `a640655bd1faca52d92d63b3c71e52564121fd2e`
 - Migration downgrade proof: ejecutado 0004 → 0003 con `downgrade_plugin(... target_revision="0003")` → salida `0003`; re-upgrade con `npm run plugins:migrate` → `configuracion: installed migration=0004` (posteriormente re-habilitado: `enabled migration=0004`).
 - Deployment: local Librefact dev DB + local adapter; no production deployment
@@ -594,7 +594,7 @@ structural_constraints:
 - [x] Contract satisfied
 - [x] Independent falsable truth exists now
 - [x] Invariants preserved
-- [ ] Verification passed
+- [x] Verification passed
 - [x] Rollback / compensation is honest
 - [x] Composition checks passed when applicable
 - [x] No unrelated changes
