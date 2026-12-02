@@ -1,5 +1,8 @@
 # TODO de A.SPECS Librefact
 
+> Índice vivo del módulo fiscal (notas 07/08 y GRE-001): ver
+> [`INDEX.md`](./INDEX.md). Este TODO conserva el historial de la base inicial.
+
 Estado actual del plan test-first para integrar Greenter en Librefact.
 
 ## Hecha
