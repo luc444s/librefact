@@ -384,7 +384,7 @@ structural_constraints:
 - Requirement: GRE-001 — habilitar GRE Transportista `31` con contrato validado y evidencia de sandbox; SUNAT beta no aplica
 - owner: OpenCode main thread
 - approver: Lucas
-- Commit: `426a489`
+- Commit: `426a489` (implementación), `958d385` (sandbox y aislamiento)
 - Deployment: sandbox Nubefact para validación; producción deshabilitada hasta
   una operación comercial real autorizada
 - Sandbox evidence: `docs/gre/evidence/nubefact-sandbox-evidence.json`

@@ -324,7 +324,7 @@ structural_constraints:
 - Requirement: GRE-001 — dominio persistente y transporte OAuth2 de GRE Remitente `09`
 - owner: OpenCode main thread
 - approver: Lucas
-- Commit: pendiente
+- Commit: `39278f1` (credenciales), `f356a00` (dominio/transporte), `958d385` (sandbox)
 - Deployment: SUNAT beta únicamente; requiere `LIBREFACT_GRE_SECRET_KEY`, volumen
   persistente y preflight READY antes de habilitar rutas
 
