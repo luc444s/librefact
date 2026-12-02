@@ -105,11 +105,15 @@ Estados explícitos:
 | Nivel | Estado |
 |---|---|
 | `STRUCTURAL_READY` | ✅ sí |
-| `CONTRACT_VALIDATED` | ❌ no: falta remitente obligatorio y escenarios condicionales |
-| `BETA_VALIDATED` | ❌ no |
+| `CONTRACT_VALIDATED` | ✅ sí |
+| `SFS_VALIDATED` | ⚠️ SFS 2.6 no ejecutado headless |
+| `SANDBOX_VALIDATED` | ✅ sí: 09 y 31 aceptadas por Nubefact con CDR `0` |
+| `SUNAT_BETA_VALIDATED` | `NOT_APPLICABLE`: SUNAT no ofrece beta REST para GRE |
 | `PRODUCTION_VALIDATED` | ❌ no |
+| `READY_FOR_PRODUCTION_VALIDATION` | ✅ sí |
 
-**Dictamen actualizado:** `31` permanece bloqueada para producción, pero el
-bloqueo ya no es documental. El siguiente paso es cerrar los gaps identificados
-con extensiones mínimas sobre la arquitectura actual y volver a validar contra
-XSD, reglas locales y SUNAT beta.
+**Dictamen actualizado:** el bloqueo documental y los gaps técnicos locales
+están cerrados. La validación se realizó contra el sandbox público de Nubefact,
+no contra SUNAT beta porque ese ambiente no existe para GRE REST. La validación
+productiva requiere una operación real autorizada y no se simula con datos
+ficticios.

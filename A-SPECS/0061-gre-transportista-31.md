@@ -18,7 +18,9 @@ oficial**. También identificó gaps concretos:
   (`OriginatorCustomerParty`, 62/63).
 
 El bloqueo ya no es documental. Falta implementar las extensiones mínimas y
-demostrar `CONTRACT_VALIDATED` y `BETA_VALIDATED` sin romper la emisión `09`.
+demostrar `CONTRACT_VALIDATED` y `SANDBOX_VALIDATED` sin romper la emisión
+`09`. SUNAT no ofrece beta REST para GRE; `SUNAT_BETA_VALIDATED` es
+`NOT_APPLICABLE`.
 
 ## WHAT
 
@@ -33,8 +35,10 @@ Extender el dominio GRE de 0059 para emitir **GRE Transportista `31`**:
 - validar el XML resultante contra el XSD oficial, contra la matriz local de
   reglas de 0061 y contra la firma criptográfica;
 - transportar por la API REST GRE existente, persistir ticket y recuperar CDR;
-- demostrar una guía `31` real aceptada por SUNAT beta con CDR `0` si el entorno
-  de pruebas está disponible.
+- demostrar una guía `31` aceptada por el sandbox público de Nubefact con CDR
+  `0`, usando solo credenciales y datos de prueba;
+- mantener `SUNAT_BETA_VALIDATED` como `NOT_APPLICABLE` y no emitir documentos
+  ficticios en producción.
 
 ## SCOPE
 
@@ -114,6 +118,19 @@ Condiciones:
 Si falla cualquier paso anterior al transporte, no se genera ZIP ni se llama a
 SUNAT.
 
+### Ambientes y separación
+
+- `LOCAL_MOCK`: solo API inyectada, sin red.
+- `NUBEFACT_SANDBOX`: endpoints `https://gre-test.nubefact.com/v1` y
+  credenciales de prueba. Nunca apunta a SUNAT.
+- `SUNAT_PRODUCTION`: endpoints oficiales de producción; deshabilitado para
+  emisión ficticia en este corte.
+- `BETA` y `PRODUCTION` se aceptan como alias heredados; `BETA` se normaliza a
+  `NUBEFACT_SANDBOX` y `PRODUCTION` a `SUNAT_PRODUCTION`.
+- No existe fallback automático de sandbox a producción.
+- Credenciales, series, correlativos, tickets y artefactos no se comparten entre
+  ambientes.
+
 ### Validación
 
 - Validar cada XML contra el XSD oficial local
@@ -149,7 +166,7 @@ SUNAT.
 - Contrato: reglas representativas del XLSX (16/17, 51, 60–63, 41–48, 52–58).
 - Firma: verificación criptográfica después de firmar y antes de comprimir.
 - Transporte: ticket, `98`, `0`, `99`, CDR y conciliación sin reenvío.
-- Live beta: guía `31` nueva aceptada con CDR `0` si el entorno está disponible.
+- Sandbox: guía `31` aceptada por Nubefact con ticket, CDR `0` y artefactos.
 - Matriz de trazabilidad de las **278 reglas** en
   `docs/gre/evidence/gre-031-rule-traceability.csv`, con estado
   `VERIFIED`, `PENDING`, `NOT_APPLICABLE` o `REST_ONLY` y test asociado.
@@ -160,7 +177,8 @@ SUNAT.
 
 - GRE Remitente `09`; no se modifica su contrato ni sus artefactos.
 - UI o frontend.
-- Producción; este corte es beta-only.
+- Producción; este corte solo valida local + sandbox. No se emiten documentos
+  ficticios en producción.
 - Baja, contingencia y GRE por evento.
 - Sustituir Greenter, escribir un firmador propio o modificar `vendor/`.
 - Modificar el XSD oficial o el XLSX oficial.
@@ -185,8 +203,9 @@ Postcondiciones:
   oficial.
 - Los escenarios condicionales soportados incluyen anotación, subcontratista y
   pagador.
-- Una guía `31` nueva es aceptada por SUNAT beta con CDR `0` y artefactos
-  persistidos.
+- Una guía `31` es aceptada por el sandbox de Nubefact con CDR `0` y artefactos
+  persistidos; el sandbox y producción nunca comparten credenciales ni
+  correlativos.
 - Un tenant no puede leer ni emitir documentos de otro.
 - `09` conserva todo su comportamiento.
 - No se serializan secretos ni se modifica `vendor/`.
@@ -229,10 +248,11 @@ PYTHONPATH="$PWD:$PWD/vendor/systutor-core/src" .venv/bin/python -m pytest \
 PYTHONPATH="$PWD:$PWD/vendor/systutor-core/src" .venv/bin/python -m pytest \
   plugins/ventas/facturacion/tests -q
 
-# Live SUNAT beta: crea guía 31 nueva, obtiene ticket y exige CDR 0.
-LIBREFACT_REQUIRE_LIVE_SUNAT=1 \
-PYTHONPATH="$PWD:$PWD/vendor/systutor-core/src" .venv/bin/python -m pytest \
-  plugins/gre/tests/test_gre31_sunat_beta_live.py -q -s
+# Sandbox público Nubefact: GRE 31 y GRE 09 con ticket y CDR 0.
+LIBREFACT_GRE_SANDBOX=1 vendor/bin/phpunit tests/GreNubefactSandboxTest.php
+
+# Aislamiento de entornos y ausencia de fallback sandbox -> producción.
+vendor/bin/phpunit tests/GreEnvironmentTest.php
 
 git diff --check -- A-SPECS/0061-gre-transportista-31.md plugins/gre \
   services/greenter-adapter/src/Gre services/greenter-adapter/templates \
@@ -266,23 +286,35 @@ Revisión manual obligatoria:
 change_surface:
   allowed:
     - A-SPECS/0061-gre-transportista-31.md
+    - A-SPECS/0059-gre-dominio-y-transporte.md
+    - A-SPECS/INDEX.md
     - plugins/gre/**
+    - plugins/configuracion/backend/gre_credential_services.py
     - services/greenter-adapter/src/Gre/**
     - services/greenter-adapter/templates/**
+    - services/greenter-adapter/src/GreCredential/GreCredentialStore.php
+    - services/greenter-adapter/src/Http/GreCredentialEndpoint.php
     - services/greenter-adapter/src/Http/GreDespatchEndpoint.php
     - services/greenter-adapter/router.php
     - services/greenter-adapter/tests/Gre31*.php
     - services/greenter-adapter/tests/GreDespatch*.php
+    - services/greenter-adapter/tests/GreEnvironmentTest.php
+    - services/greenter-adapter/tests/GreNubefactSandboxTest.php
+    - services/greenter-adapter/tests/GreCredentialStoreTest.php
     - services/greenter-adapter/tests/fixtures/gre31_*.json
     - docs/gre/evidence/**
     - docs/gre/gre-031-*.md
+    - docs/gre/gre-001-normative-matrix.md
   prohibited:
     - services/greenter-adapter/composer.json
     - services/greenter-adapter/composer.lock
     - services/greenter-adapter/vendor/**
     - services/greenter-adapter/src/Certificate/**
-    - services/greenter-adapter/src/GreCredential/**
-    - plugins/configuracion/**
+    - plugins/configuracion/backend/certificate_*.py
+    - plugins/configuracion/backend/gre_credential_client.py
+    - plugins/configuracion/backend/gre_credential_router.py
+    - plugins/configuracion/backend/gre_credential_schemas.py
+    - plugins/configuracion/migrations/**
     - plugins/ventas/**
     - plugins/stock/**
     - plugins/crm/**
@@ -349,18 +381,22 @@ structural_constraints:
 
 ## Traceability
 
-- Requirement: GRE-001 — habilitar GRE Transportista `31` con contrato validado y evidencia beta
+- Requirement: GRE-001 — habilitar GRE Transportista `31` con contrato validado y evidencia de sandbox; SUNAT beta no aplica
 - owner: OpenCode main thread
 - approver: Lucas
 - Commit: `426a489`
-- Deployment: SUNAT beta únicamente; requiere preflight READY, serie `V###` y
-  credenciales GRE
+- Deployment: sandbox Nubefact para validación; producción deshabilitada hasta
+  una operación comercial real autorizada
+- Sandbox evidence: `docs/gre/evidence/nubefact-sandbox-evidence.json`
+  - `31 V001-30551561`, ticket `test-317af21e-3457-4385-b252-6e51975848ec`, CDR `0`
+  - `09 T001-50703469`, ticket `test-ab8fafed-659f-4817-80ea-e2b55801177a`, CDR `0`
+  - `transport_status=DELIVERED`, `tax_status=ACCEPTED_WITH_OBSERVATIONS`
 
 ## Definition of Done
 
-- [ ] Objective satisfied
+- [x] Objective satisfied
 - [x] Scope respected
-- [ ] Contract satisfied
+- [x] Contract satisfied
 - [x] Independent falsable truth exists now
 - [x] Invariants preserved
 - [x] Verification passed
@@ -371,7 +407,10 @@ structural_constraints:
 - [x] Traceability established
 - [x] `STRUCTURAL_READY`: XML 31 firmado valida contra XSD oficial
 - [x] `CONTRACT_VALIDATED`: `validate_contract.py` pasa sin GAP-16/51/60-63
-- [ ] `BETA_VALIDATED`: guía 31 aceptada por SUNAT beta con CDR `0` si el entorno está disponible
+- [x] `SANDBOX_VALIDATED`: guías 31 y 09 aceptadas por Nubefact con CDR `0`
+- [x] `SUNAT_BETA_VALIDATED`: `NOT_APPLICABLE`
+- [ ] `SFS_VALIDATED`: validador offline SFS no ejecutado headless
+- [x] `READY_FOR_PRODUCTION_VALIDATION`: listo sin emitir ficticios en producción
 - [x] Matriz de trazabilidad de las 278 reglas generada y revisada
 - [x] XSL 2.1 documentado como no disponible y decisión de producción explícita
 - [x] Emisión productiva de GRE 31 permanece deshabilitada

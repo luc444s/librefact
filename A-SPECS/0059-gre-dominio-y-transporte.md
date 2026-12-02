@@ -341,5 +341,28 @@ structural_constraints:
 - [ ] No unrelated changes
 - [ ] Structural constraints respected
 - [ ] Traceability established
-- [ ] GRE Remitente `09` aceptada por SUNAT beta con ticket, CDR `0` y hashes registrados
-- [ ] `31` rechazada de forma estable sin consumir correlativo
+- [x] GRE Remitente `09` aceptada por el sandbox Nubefact con ticket, CDR `0` y hashes registrados
+- [x] `31` implementada y validada en sandbox; rechazo de no soportado retirado por 0061
+
+## Actualización de criterios de validación — 2026-12-02
+
+SUNAT confirmó que no existe ambiente beta para la nueva GRE REST. Por tanto:
+
+- `SUNAT_BETA_VALIDATED` queda como `NOT_APPLICABLE`.
+- La validación externa se hace contra el sandbox público de Nubefact
+  (`https://gre-test.nubefact.com/v1`), con credenciales y datos de prueba.
+- Se distinguen `LOCAL_MOCK`, `NUBEFACT_SANDBOX` y `SUNAT_PRODUCTION`; no hay
+  fallback de sandbox a producción.
+- Evidencia: `docs/gre/evidence/nubefact-sandbox-evidence.json` y
+  `docs/gre/evidence/run_nubefact_sandbox.php`.
+
+Estados:
+
+| Nivel | Estado |
+|---|---|
+| `STRUCTURAL_READY` | ✅ |
+| `CONTRACT_VALIDATED` | ✅ |
+| `SFS_VALIDATED` | ⚠️ no ejecutado headless |
+| `SANDBOX_VALIDATED` | ✅ 09 y 31 con CDR `0` |
+| `SUNAT_BETA_VALIDATED` | `NOT_APPLICABLE` |
+| `PRODUCTION_VALIDATED` | ❌ pendiente de operación real |

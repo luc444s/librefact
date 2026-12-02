@@ -17,7 +17,7 @@ class GreCredentialConfigurationError(Exception):
 
 def normalize_environment(environment: str) -> str:
     value = environment.strip().upper()
-    if value not in {"BETA", "PRODUCTION"}:
+    if value not in {"BETA", "PRODUCTION", "LOCAL_MOCK", "NUBEFACT_SANDBOX", "SUNAT_PRODUCTION"}:
         raise GreCredentialConfigurationError("El entorno GRE no es válido.", code="INVALID_ENVIRONMENT")
     return value
 

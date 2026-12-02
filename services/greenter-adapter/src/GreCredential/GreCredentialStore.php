@@ -135,7 +135,13 @@ final class GreCredentialStore
     private function environment(string $environment): string
     {
         $normalized = strtoupper(trim($environment));
-        if (!in_array($normalized, ['BETA', 'PRODUCTION'], true)) {
+        if (!in_array($normalized, [
+            'BETA',
+            'PRODUCTION',
+            'LOCAL_MOCK',
+            'NUBEFACT_SANDBOX',
+            'SUNAT_PRODUCTION',
+        ], true)) {
             throw new GreCredentialException('INVALID_ENVIRONMENT', 'El entorno GRE no es válido.');
         }
         return $normalized;

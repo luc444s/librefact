@@ -115,15 +115,17 @@ normal. Su ausencia en Greenter es correcta para este corte.
 
 | Nivel | Estado | Razón |
 |---|---|---|
-| `STRUCTURAL_READY` | ✅ | Greenter genera un 31 firmado que valida contra el XSD oficial. |
-| `CONTRACT_VALIDATED` | ❌ | Falta el remitente obligatorio (16/17) y tres escenarios condicionales (51, 60–61, 62–63). |
-| `BETA_VALIDATED` | ❌ | No se ha enviado una guía 31 real a SUNAT beta. |
-| `PRODUCTION_VALIDATED` | ❌ | Sin evidencia beta ni operativa. |
+| `STRUCTURAL_READY` | ✅ | Builder 0061: XML 31 firmado valida contra el XSD oficial. |
+| `CONTRACT_VALIDATED` | ✅ | Remitente, anotación, subcontratador, pagador y reglas locales verificadas. |
+| `SFS_VALIDATED` | ⚠️ | El SFS 2.6 es una app Java interactiva; no se ejecutó un validador offline headless. |
+| `SANDBOX_VALIDATED` | ✅ | Guías 31 y 09 aceptadas por Nubefact con ticket y CDR `0`. |
+| `SUNAT_BETA_VALIDATED` | `NOT_APPLICABLE` | SUNAT no ofrece beta REST para la nueva GRE. |
+| `PRODUCTION_VALIDATED` | ❌ | Requiere una operación comercial/traslado real autorizado. |
+| `READY_FOR_PRODUCTION_VALIDATION` | ✅ | Código, contrato y sandbox validados; no se emiten ficticios en producción. |
 
-**Conclusión:** la falta de documentación ya no es el bloqueo. El bloqueo actual
-es concreto y técnico: cerrar el gap del remitente y decidir si se implementan
-las extensiones condicionales antes de emitir 31. No se declara soporte de
-producción.
+**Conclusión:** la implementación local y el sandbox están cerrados. La
+validación productiva queda como una operación real posterior y autorizada. No
+se declara `PRODUCTION_VALIDATED` ni se usan datos ficticios en producción.
 
 ## Extensiones mínimas propuestas
 

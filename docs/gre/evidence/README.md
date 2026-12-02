@@ -94,3 +94,42 @@ documentos públicos de SUNAT/OASIS; se mantienen sin modificaciones y con su
 fuente y hash. Si la política de distribución del repositorio cambia, los
 binarios pueden reemplazarse por el manifiesto y los scripts de descarga sin
 perder la trazabilidad.
+
+## Sandbox Nubefact
+
+SUNAT no ofrece un ambiente beta para la nueva GRE REST. La validación externa se
+realiza contra el sandbox público de Nubefact, el mismo usado por el demo oficial
+de Greenter:
+
+- Auth: `https://gre-test.nubefact.com/v1`
+- CPE: `https://gre-test.nubefact.com/v1`
+- Credenciales de prueba: ver `LIBREFACT_NUBEFACT_*` en el test; son públicas y
+  no se reutilizan en producción.
+
+Evidencia reproducible:
+
+```bash
+cd /home/lucas/Proyectos/librefact/services/greenter-adapter
+LIBREFACT_GRE_SANDBOX=1 vendor/bin/phpunit tests/GreNubefactSandboxTest.php
+
+cd /home/lucas/Proyectos/librefact
+php docs/gre/evidence/run_nubefact_sandbox.php
+# escribe nubefact-sandbox-evidence.json
+```
+
+Resultado de la última ejecución: guías `31 V001-*` y `09 T001-*` con
+`transport_status=DELIVERED`, `tax_status=ACCEPTED_WITH_OBSERVATIONS`, CDR `0` y
+observación de sandbox `"CDR de prueba"`. Los hashes y tickets están en
+`nubefact-sandbox-evidence.json`.
+
+`SUNAT_BETA_VALIDATED` se registra como `NOT_APPLICABLE`. No existe fallback de
+sandbox a producción.
+
+## Validador offline SFS
+
+El Facturador SUNAT SFS 2.6 está disponible en
+`https://www2.sunat.gob.pe/facturador/SFS_v-2.6.zip` (JAR Java, ~90 MB). En este
+entorno se descargó e inspeccionó, pero no se ejecutó un flujo headless de
+validación: la aplicación arranca como servidor/GUI (`java -jar
+facturadorApp-2.6.jar server prod.yaml`). Por eso `SFS_VALIDATED` queda como
+pendiente explícito y no se declara como cumplido.

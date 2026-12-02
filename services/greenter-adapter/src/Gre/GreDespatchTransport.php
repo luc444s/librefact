@@ -89,7 +89,18 @@ final class GreDespatchTransport
         }
 
         $ruc = (string) $payload['issuer_ruc'];
-        $environment = strtoupper((string) $payload['environment']);
+        try {
+            $environment = GreEnvironment::normalize((string) $payload['environment']);
+        } catch (\Throwable $exception) {
+            return $this->failure('INVALID_ENVIRONMENT', $exception);
+        }
+        if (GreEnvironment::isProduction($environment)
+            && getenv('LIBREFACT_GRE_ALLOW_PRODUCTION') !== '1') {
+            return $this->failure(
+                'PRODUCTION_DISABLED',
+                new \RuntimeException('La emisión GRE contra producción está deshabilitada.')
+            );
+        }
         $filename = sprintf(
             '%s-%s-%s-%s',
             $ruc,
@@ -194,6 +205,9 @@ final class GreDespatchTransport
      */
     private function factory(string $ruc, string $environment, array $material): array
     {
+        if (GreEnvironment::normalize($environment) === GreEnvironment::LOCAL_MOCK) {
+            throw new \RuntimeException('LOCAL_MOCK requiere una API inyectada; no hay red.');
+        }
         if ($this->apiFactory !== null) {
             $api = ($this->apiFactory)($ruc, $environment, $material);
             if (!$api instanceof CpeApiInterface) {
@@ -228,24 +242,26 @@ final class GreDespatchTransport
 
     private function authEndpoint(string $environment): string
     {
+        $defaults = GreEnvironment::endpoints($environment);
         $specific = getenv('LIBREFACT_GRE_AUTH_ENDPOINT_'.$environment);
         if (is_string($specific) && $specific !== '') {
             return $specific;
         }
         $configured = getenv('LIBREFACT_GRE_AUTH_ENDPOINT');
 
-        return is_string($configured) && $configured !== '' ? $configured : Configuration::HOST_SEGURIDAD;
+        return is_string($configured) && $configured !== '' ? $configured : $defaults['auth'];
     }
 
     private function cpeEndpoint(string $environment): string
     {
+        $defaults = GreEnvironment::endpoints($environment);
         $specific = getenv('LIBREFACT_GRE_CPE_ENDPOINT_'.$environment);
         if (is_string($specific) && $specific !== '') {
             return $specific;
         }
         $configured = getenv('LIBREFACT_GRE_CPE_ENDPOINT');
 
-        return is_string($configured) && $configured !== '' ? $configured : Configuration::HOST_CPE;
+        return is_string($configured) && $configured !== '' ? $configured : $defaults['cpe'];
     }
 
     /**

@@ -18,6 +18,8 @@ import pytest
 
 from plugins.gre.backend.services import documents, series
 
+pytestmark = pytest.mark.skip(reason="SUNAT_BETA_VALIDATED=NOT_APPLICABLE: SUNAT no ofrece beta REST para GRE; usar Nubefact sandbox (GreNubefactSandboxTest).")
+
 
 def _session_factory():
     from systutor.core.config import Settings

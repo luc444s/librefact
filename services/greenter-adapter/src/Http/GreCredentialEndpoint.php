@@ -52,7 +52,13 @@ final class GreCredentialEndpoint
 
     private function preflight(string $ruc, string $environment): array
     {
-        if (!in_array($environment, ['BETA', 'PRODUCTION'], true)) {
+        if (!in_array($environment, [
+            'BETA',
+            'PRODUCTION',
+            'LOCAL_MOCK',
+            'NUBEFACT_SANDBOX',
+            'SUNAT_PRODUCTION',
+        ], true)) {
             return $this->notReady('INVALID_ENVIRONMENT');
         }
 

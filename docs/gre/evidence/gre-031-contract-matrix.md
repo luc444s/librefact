@@ -14,9 +14,12 @@ La columna **Greenter** indica la salida real de `DespatchBuilder` 5.5.0 para un
 | Estado | Significado |
 |---|---|
 | `STRUCTURAL_READY` | Greenter 5.5 construye un 31 y el XML firmado valida contra el XSD oficial. |
-| `CONTRACT_VALIDATED` | Además se cubren todos los campos obligatorios y condicionales aplicables del XLSX/XSL. |
-| `BETA_VALIDATED` | Una guía 31 real fue aceptada por SUNAT beta con CDR. |
+| `CONTRACT_VALIDATED` | Se cubren todos los campos obligatorios y condicionales aplicables del XLSX/XSL. |
+| `SFS_VALIDATED` | Validación con el validador offline SFS de SUNAT. |
+| `SANDBOX_VALIDATED` | Guías 09/31 aceptadas por el sandbox Nubefact con ticket y CDR. |
+| `SUNAT_BETA_VALIDATED` | `NOT_APPLICABLE`: SUNAT no ofrece beta REST para GRE. |
 | `PRODUCTION_VALIDATED` | Evidencia productiva y operativa sostenida. |
+| `READY_FOR_PRODUCTION_VALIDATION` | Local + sandbox cerrados; falta una operación real autorizada. |
 
 ## Matriz por campo
 

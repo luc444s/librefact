@@ -96,4 +96,16 @@ final class GreCredentialStoreTest extends TestCase
         self::assertTrue($store->delete('20123456789', 'BETA'));
         self::assertFalse($store->delete('20123456789', 'BETA'));
     }
+
+    public function testSandboxAndProductionCredentialsAreIsolated(): void
+    {
+        $store = new GreCredentialStore($this->root, $this->key);
+        $store->store('20123456789', 'NUBEFACT_SANDBOX', 'test-sandbox-id', 'test-sandbox-secret');
+        $store->store('20123456789', 'SUNAT_PRODUCTION', 'test-production-id', 'test-production-secret');
+
+        self::assertSame('test-sandbox-id', $store->resolve('20123456789', 'NUBEFACT_SANDBOX')['client_id']);
+        self::assertSame('test-production-id', $store->resolve('20123456789', 'SUNAT_PRODUCTION')['client_id']);
+        self::assertFileExists($this->root . '/20123456789/NUBEFACT_SANDBOX.json');
+        self::assertFileExists($this->root . '/20123456789/SUNAT_PRODUCTION.json');
+    }
 }

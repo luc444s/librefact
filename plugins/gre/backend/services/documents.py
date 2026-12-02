@@ -143,8 +143,8 @@ def _snapshot(request: dict, *, issuer_ruc: str, environment: str, number: int) 
     snapshot = {
         "environment": environment,
         "issuer_ruc": issuer_ruc,
-        "issuer_name": request.get("issuer_name") or "EMISOR PRUEBA SAC",
-        "document_type": request.get("document_type") or "09",
+        "issuer_name": request["issuer_name"],
+        "document_type": request["document_type"],
         "series": request["series"],
         "number": number,
         "issue_date": request["issue_date"],
@@ -292,7 +292,7 @@ def create_document(
         return existing
 
     _validate_payload(normalized)
-    if emit and env == "PRODUCTION":
+    if emit and env in {"PRODUCTION", "SUNAT_PRODUCTION"}:
         raise GreNotReady(
             "La emisión GRE contra producción no está habilitada en este corte.",
             code="GRE_PRODUCTION_NOT_READY",
@@ -395,7 +395,7 @@ def emit_document(
         raise GreConflict(
             "La guía no está en estado PENDING; no se reenvía.", code="DOCUMENT_NOT_EMITTABLE"
         )
-    if document.environment != "BETA":
+    if document.environment in {"PRODUCTION", "SUNAT_PRODUCTION"}:
         raise GreNotReady(
             "La emisión GRE contra producción no está habilitada en este corte.",
             code="GRE_PRODUCTION_NOT_READY",

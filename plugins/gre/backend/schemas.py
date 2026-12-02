@@ -88,10 +88,10 @@ class Shipment(BaseModel):
 class DespatchItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    code: str = Field(default="P001", max_length=50)
+    code: str = Field(min_length=1, max_length=50)
     description: str = Field(min_length=1, max_length=500)
     quantity: float = Field(gt=0)
-    unit: str = Field(default="NIU", max_length=3)
+    unit: str = Field(min_length=1, max_length=3)
     gtin: str | None = Field(default=None, pattern=r"^[0-9]{8,14}$")
     sunat_code: str | None = Field(default=None, max_length=20)
     tariff_code: str | None = Field(default=None, pattern=r"^[0-9]{10}$")
@@ -101,11 +101,11 @@ class DespatchItem(BaseModel):
 class DespatchCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    environment: str = Field(pattern=r"^(?i:beta|production)$")
+    environment: str = Field(pattern=r"^(?i:beta|production|local_mock|nubefact_sandbox|sunat_production)$")
     document_type: str = Field(default="09", pattern=r"^(09|31)$")
     series: str = Field(pattern=r"^[TV][0-9]{3}$")
     issue_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
-    issuer_name: str | None = Field(default=None, max_length=200)
+    issuer_name: str = Field(min_length=1, max_length=200)
     note: str | None = Field(default=None, max_length=250)
     recipient: Recipient
     sender: Party | None = None
@@ -126,7 +126,7 @@ class DespatchCreate(BaseModel):
 class SeriesCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    environment: str = Field(pattern=r"^(?i:beta|production)$")
+    environment: str = Field(pattern=r"^(?i:beta|production|local_mock|nubefact_sandbox|sunat_production)$")
     document_type: str = Field(pattern=r"^(09|31)$")
     series: str = Field(pattern=r"^[TV][0-9]{3}$")
     next_number: int | None = Field(default=None, ge=1)

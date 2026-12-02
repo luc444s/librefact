@@ -51,8 +51,14 @@ final class GreDespatchStatus
     {
         $ticket = isset($payload['ticket']) ? trim((string) $payload['ticket']) : '';
         $ruc = isset($payload['issuer_ruc']) ? (string) $payload['issuer_ruc'] : '';
-        $environment = isset($payload['environment']) ? strtoupper((string) $payload['environment']) : '';
-        if ($ticket === '' || preg_match('/^[0-9]{11}$/', $ruc) !== 1 || !in_array($environment, ['BETA', 'PRODUCTION'], true)) {
+        try {
+            $environment = GreEnvironment::normalize(
+                isset($payload['environment']) ? (string) $payload['environment'] : ''
+            );
+        } catch (\Throwable $exception) {
+            return $this->response('RECONCILING', 'UNKNOWN', null, 'INVALID_STATUS_REQUEST', 'La consulta GRE requiere ticket, RUC y entorno válidos.');
+        }
+        if ($ticket === '' || preg_match('/^[0-9]{11}$/', $ruc) !== 1) {
             return $this->response('RECONCILING', 'UNKNOWN', null, 'INVALID_STATUS_REQUEST', 'La consulta GRE requiere ticket, RUC y entorno válidos.');
         }
 
@@ -122,6 +128,10 @@ final class GreDespatchStatus
         }
         $material = $this->materialResolver->resolve($ruc);
 
+        if (GreEnvironment::normalize($environment) === GreEnvironment::LOCAL_MOCK) {
+            throw new \RuntimeException('LOCAL_MOCK requiere una API inyectada; no hay red.');
+        }
+
         if ($this->apiFactory !== null) {
             $api = ($this->apiFactory)($ruc, $environment, $material);
             if (!$api instanceof CpeApiInterface) {
@@ -135,9 +145,10 @@ final class GreDespatchStatus
             $this->credentialStore = new \Librefact\GreenterAdapter\GreCredential\GreCredentialStore();
         }
         $credentials = $this->credentialStore->resolve($ruc, $environment);
+        $defaults = GreEnvironment::endpoints($environment);
         $client = new Client();
-        $auth = new AuthApi($client, (new Configuration())->setHost($this->endpoint('LIBREFACT_GRE_AUTH_ENDPOINT', $environment, Configuration::HOST_SEGURIDAD)));
-        $factory = new ApiFactory($auth, $client, new InMemoryStore(), $this->endpoint('LIBREFACT_GRE_CPE_ENDPOINT', $environment, Configuration::HOST_CPE));
+        $auth = new AuthApi($client, (new Configuration())->setHost($this->endpoint('LIBREFACT_GRE_AUTH_ENDPOINT', $environment, $defaults['auth'])));
+        $factory = new ApiFactory($auth, $client, new InMemoryStore(), $this->endpoint('LIBREFACT_GRE_CPE_ENDPOINT', $environment, $defaults['cpe']));
 
         return $factory->create(
             (string) $credentials['client_id'],

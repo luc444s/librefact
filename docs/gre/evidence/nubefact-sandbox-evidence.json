@@ -1,0 +1,36 @@
+{
+    "environment": "NUBEFACT_SANDBOX",
+    "auth_url": "https://gre-test.nubefact.com/v1",
+    "cpe_url": "https://gre-test.nubefact.com/v1",
+    "captured_at": "2026-12-02T21:39:37+00:00",
+    "documents": [
+        {
+            "document_type": "31",
+            "identity": "31 V001-30551561",
+            "ticket": "test-317af21e-3457-4385-b252-6e51975848ec",
+            "xml_hash": "3e961f23a7a9693d5c48c9b0f83b4aec654515699755d55cfaaf5f7999a36b07",
+            "zip_hash": "454a84d40c380fb5327cfbd020cfca9f89e6172a4a4e71bb4108e132fb9c2764",
+            "transport_status": "DELIVERED",
+            "tax_status": "ACCEPTED_WITH_OBSERVATIONS",
+            "cdr_code": "0",
+            "cdr_hash": "5e8aac5e66345d1de56faa17dfdbb7b644e2c25ef65fdf4d0be6f11079f55167",
+            "observations": [
+                "CDR de prueba"
+            ]
+        },
+        {
+            "document_type": "09",
+            "identity": "09 T001-50703469",
+            "ticket": "test-ab8fafed-659f-4817-80ea-e2b55801177a",
+            "xml_hash": "6688e35aa941390ed4d5d5e9610cb855213a0e7461e5213311e8cf0c8f4151a7",
+            "zip_hash": "2e9650fdf8389062b3d53cbe95bf614fb958a5532c8bbe7a1c1200789a3c4fdf",
+            "transport_status": "DELIVERED",
+            "tax_status": "ACCEPTED_WITH_OBSERVATIONS",
+            "cdr_code": "0",
+            "cdr_hash": "820b7d0a297b989c6b7917ef7e6dbb40235d0315fde0534f1bf5178e28b32bde",
+            "observations": [
+                "CDR de prueba"
+            ]
+        }
+    ]
+}

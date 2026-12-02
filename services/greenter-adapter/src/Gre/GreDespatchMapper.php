@@ -10,7 +10,9 @@ use Greenter\Model\Company\Company;
 use Greenter\Model\Despatch\Despatch;
 use Greenter\Model\Despatch\DespatchDetail;
 use Greenter\Model\Despatch\Direction;
+use Greenter\Model\Despatch\Driver;
 use Greenter\Model\Despatch\Shipment;
+use Greenter\Model\Despatch\Vehicle;
 
 /**
  * Maps an internal GRE Remitente 09 payload to the public Greenter model.
@@ -138,6 +140,29 @@ final class GreDespatchMapper
             ->setUndPesoTotal((string) $shipment['weight_unit'])
             ->setPartida(new Direction((string) $departure['ubigeo'], (string) ($departure['address'] ?? 'PARTIDA PRUEBA')))
             ->setLlegada(new Direction((string) $arrival['ubigeo'], (string) ($arrival['address'] ?? 'LLEGADA PRUEBA')));
+
+        if (isset($payload['vehicle']) && is_array($payload['vehicle'])) {
+            $vehicle = (new Vehicle())->setPlaca((string) $payload['vehicle']['plate']);
+            if (isset($payload['vehicle']['circulation']) && trim((string) $payload['vehicle']['circulation']) !== '') {
+                $vehicle->setNroCirculacion((string) $payload['vehicle']['circulation']);
+            }
+            if (isset($payload['vehicle']['authorization']) && trim((string) $payload['vehicle']['authorization']) !== '') {
+                $vehicle->setNroAutorizacion((string) $payload['vehicle']['authorization']);
+                $vehicle->setCodEmisor((string) $payload['vehicle']['authorization_entity']);
+            }
+            $envio->setVehiculo($vehicle);
+        }
+        if (isset($payload['driver']) && is_array($payload['driver'])) {
+            $envio->setChoferes([
+                (new Driver())
+                    ->setTipo('Principal')
+                    ->setTipoDoc((string) $payload['driver']['doc_type'])
+                    ->setNroDoc((string) $payload['driver']['doc_number'])
+                    ->setNombres((string) $payload['driver']['first_name'])
+                    ->setApellidos((string) $payload['driver']['family_name'])
+                    ->setLicencia((string) $payload['driver']['license']),
+            ]);
+        }
 
         $details = [];
         foreach ($payload['items'] as $item) {

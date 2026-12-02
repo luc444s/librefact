@@ -41,7 +41,7 @@ de 0059, 0061 y 0062 esté preparado. Por eso el orden de trabajo es
 | 0056 | Upgrade Greenter 5.5 | ✅ | `9c88001`; live 01/07/08 aceptados | Ninguna |
 | 0057 | Auditoría GRE vs Greenter 5.5 | ✅ | `bb62eee`; matriz en `docs/gre/` | Usar matriz para 0059+ |
 | 0058 | Credenciales GRE cifradas por RUC/entorno | ✅ | `39278f1`, metadata `1d06c0b` | Servir de base a 0059 |
-| 0059 | Dominio + transporte GRE Remitente `09` | 🟡 | Implementación local completa; tests PASS; live beta pendiente | Cerrar evidencia live y DoD |
+| 0059 | Dominio + transporte GRE Remitente `09` | ✅ | Implementación local + sandbox Nubefact; `SANDBOX_VALIDATED` | Ninguna |
 
 > **Estado del worktree:** sin cambios pendientes del frente fiscal tras
 > `0b3175b`. Los siguientes cortes deben partir de este estado.
@@ -63,8 +63,8 @@ de 0059, 0061 y 0062 esté preparado. Por eso el orden de trabajo es
 
 | Corte | Objetivo | Depende de | Estado |
 |---|---|---|---|
-| 0059 | **Dominio + transporte GRE Remitente `09`**: modelo, persistencia, series `T###`/`V###`, reserva atómica de correlativo tras `preflight READY`, OAuth2, envío, ticket, polling `98/99/0`, CDR, conciliación e idempotencia | 0057, 0058 | 📝 |
-| 0061 | GRE Transportista `31` (backend) | 0059; evidencia 0061 | 🟡 |
+| 0059 | **Dominio + transporte GRE Remitente `09`**: modelo, persistencia, series `T###`/`V###`, reserva atómica de correlativo tras `preflight READY`, OAuth2, envío, ticket, polling `98/99/0`, CDR, conciliación e idempotencia | 0057, 0058 | ✅ |
+| 0061 | GRE Transportista `31` (backend) | 0059; evidencia 0061 | ✅ |
 | 0062 | Baja, contingencia y GRE por evento (backend) | Operación oficial SUNAT | ⏳ |
 | 0060 | **UI GRE + E2E real final**: configuración de series/credenciales, emisión y consulta; prueba E2E real con backend ya preparado | 0059, 0061, 0062 | ⏳ |
 
@@ -72,19 +72,19 @@ de 0059, 0061 y 0062 esté preparado. Por eso el orden de trabajo es
 > 0059. La UI se movió al final (0060) porque no se implementa frontend sin
 > backend preparado. Orden de ejecución: `0059 → 0061 → 0062 → 0060`.
 >
-> **0061 reabierta y especificada:** evidencia oficial, matriz de 278 reglas y
-> auditoría de Greenter en `docs/gre/evidence/` y
+> **0061 reabierta, implementada y validada en sandbox:** evidencia oficial,
+> matriz de 278 reglas y auditoría de Greenter en `docs/gre/evidence/` y
 > `docs/gre/gre-031-greenter-audit.md`. A.SPEC en
-> `A-SPECS/0061-gre-transportista-31.md`. `STRUCTURAL_READY` ✅;
-> `CONTRACT_VALIDATED` ❌ por el remitente obligatorio (campos 16/17) y gaps
-> condicionales 51, 60–61 y 62–63. **Builder 0061 implementado:** los gaps
-> locales están cerrados, XSD y contrato pasan, y `09` conserva su suite. Queda
-> `BETA_VALIDATED` pendiente de credenciales reales; producción deshabilitada.
+> `A-SPECS/0061-gre-transportista-31.md`. `STRUCTURAL_READY` ✅,
+> `CONTRACT_VALIDATED` ✅, `SANDBOX_VALIDATED` ✅ (09 y 31 con CDR `0` en
+> Nubefact). `SUNAT_BETA_VALIDATED` es `NOT_APPLICABLE`; quedan `SFS_VALIDATED`
+> (validador offline no ejecutado headless) y `PRODUCTION_VALIDATED` (operación
+> real autorizada). Producción deshabilitada.
 
 Reglas para estos cortes:
 
 - No reservar correlativo antes de `preflight READY`.
-- BETA y PRODUCTION aislados por RUC.
+- `LOCAL_MOCK`, `NUBEFACT_SANDBOX` y `SUNAT_PRODUCTION` aislados por RUC; sin fallback.
 - El dominio GRE no depende de catálogos de `productos`, `ventas` ni `stock`.
 - No serializar secretos en respuestas, logs ni artefactos.
 - `09` se implementa con `READY_WITH_GAPS`; `31` no se declara listo sin XSD.

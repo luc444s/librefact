@@ -108,4 +108,25 @@ final class GreDespatchTransportTest extends TestCase
         self::assertSame('INVALID_REQUEST', $result['code']);
         self::assertFalse(isset($capture->sent));
     }
+
+    public function testProductionIsDisabledWithoutExplicitOptIn(): void
+    {
+        $payload = $this->payload();
+        $payload['environment'] = 'SUNAT_PRODUCTION';
+        $capture = new stdClass();
+        $fixture = CertificateTestFactory::make();
+        $transport = new GreDespatchTransport(
+            null,
+            null,
+            $this->resolver($fixture['certificate_pem'].$fixture['private_key_pem']),
+            null,
+            $this->api($capture)
+        );
+
+        $result = $transport->emit($payload);
+
+        self::assertFalse($result['success']);
+        self::assertSame('PRODUCTION_DISABLED', $result['code']);
+        self::assertFalse(isset($capture->sent));
+    }
 }
