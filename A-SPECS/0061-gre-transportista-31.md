@@ -26,12 +26,15 @@ Extender el dominio GRE de 0059 para emitir **GRE Transportista `31`**:
 
 - persistir y numerar documentos `31` con series `V###` en el mismo dominio
   independiente de 0059;
-- completar, antes de firmar, los nodos que Greenter 5.5 no emite, sin modificar
-  `vendor/` ni sustituir Greenter;
-- validar el XML resultante contra el XSD oficial y contra la matriz local de
-  reglas de 0061;
+- completar, antes de firmar, los nodos que Greenter 5.5 no emite mediante un
+  **builder especializado del adaptador** que implementa `BuilderInterface` y
+  reutiliza los modelos y filtros de Greenter, sin modificar `vendor/` ni
+  sustituir su firmador;
+- validar el XML resultante contra el XSD oficial, contra la matriz local de
+  reglas de 0061 y contra la firma criptográfica;
 - transportar por la API REST GRE existente, persistir ticket y recuperar CDR;
-- demostrar una guía `31` real aceptada por SUNAT beta con CDR `0`.
+- demostrar una guía `31` real aceptada por SUNAT beta con CDR `0` si el entorno
+  de pruebas está disponible.
 
 ## SCOPE
 
@@ -55,25 +58,61 @@ Extender el dominio GRE de 0059 para emitir **GRE Transportista `31`**:
 - Resolver el RUC del emisor desde el certificado del tenant; nunca desde el
   request.
 
-### Extensión XML mínima
+### Builder especializado
 
-Crear un compositor de adaptador (por ejemplo `Gre31XmlContractComposer`) que
-reciba el XML de `Greenter\Xml\Builder\DespatchBuilder` y, antes de firmar:
+Crear `Gre31DespatchBuilder` en el adaptador que:
 
-1. Inserte `cac:DespatchParty` completo bajo
-   `cac:Shipment/cac:Delivery/cac:Despatch`, después de `cac:DespatchAddress`,
-   con `PartyIdentification/cbc:ID@schemeID` y `PartyLegalEntity/cbc:RegistrationName`
-   del remitente.
-2. Inserte `cac:Consignment/cac:LogisticsOperatorParty` bajo `cac:Shipment`,
-   antes de `cac:ShipmentStage`, cuando exista subcontratación.
-3. Inserte `cac:OriginatorCustomerParty` en la raíz, antes de `cac:Shipment`,
-   cuando el pagador del flete sea un tercero.
-4. Inserte la línea de anotación `cac:DespatchLine` con `cbc:ID=0` y
-   `cac:Item/cbc:Description` cuando la regla 51 lo exija.
-5. No altere nodos existentes ni el orden requerido por el XSD.
+1. Implemente `Greenter\Builder\BuilderInterface`.
+2. Reutilice el modelo `Greenter\Model\Despatch\Despatch` mediante una subclase
+   de extensión (`Gre31Despatch`) con los datos adicionales que Greenter no
+   modela: remitente, subcontratador, pagador y anotación.
+3. Reutilice los filtros de Greenter (`FormatFilter`, `TimeZonePe`,
+   `n_format`, `n_format_limit`) y los modelos existentes (`Company`, `Client`,
+   `Shipment`, `Vehicle`, `Driver`, `Direction`, `AdditionalDoc`,
+   `DetailAttribute`).
+4. Renderice una plantilla Twig propia del adaptador, derivada de la plantilla
+   GRE 2022 de Greenter 5.5, que añada únicamente los nodos faltantes.
+5. No modifique `vendor/`, no copie un fork completo y no cambie el firmador.
 
-La inserción debe respetar el orden de secuencia del XSD oficial. El XML se
-firma **después** de la composición.
+La plantilla debe emitir, respetando el orden de secuencia del XSD:
+
+1. `cac:Shipment/cac:Delivery/cac:Despatch/cac:DespatchParty` completo, después
+   de `cac:DespatchAddress`, con `PartyIdentification/cbc:ID@schemeID` y
+   `PartyLegalEntity/cbc:RegistrationName` del remitente.
+2. `cac:Shipment/cac:Consignment/cac:LogisticsOperatorParty` bajo
+   `cac:Shipment`, antes de `cac:ShipmentStage`, cuando exista subcontratación.
+3. `cac:OriginatorCustomerParty` en la raíz, antes de `cac:Shipment`, cuando el
+   pagador del flete sea un tercero.
+4. `cac:DespatchLine` con `cbc:ID=0` y `cac:Item/cbc:Description` cuando la regla
+   51 lo exija.
+
+Condiciones:
+
+- No usar valores de relleno para superar validaciones.
+- Distinguir emisor transportista, remitente, destinatario, subcontratador y
+  pagador; no asumir que son la misma entidad.
+- No emitir el campo 59 en GRE 31 normal.
+- Normalizar `StartDate` a fecha de traslado, sin corrimiento por timezone.
+- Validar los indicadores especiales contra el catálogo oficial vigente.
+- El XML se firma **después** de generarse completo y no se modifica ningún
+  nodo después de firmarlo.
+
+## Pipeline documental obligatorio
+
+1. Validación del modelo fiscal.
+2. Mapeo al documento UBL 31.
+3. Generación del XML completo con `Gre31DespatchBuilder`.
+4. Firma mediante Greenter.
+5. Validación XSD.
+6. Validación de reglas contractuales aplicables.
+7. Verificación criptográfica de la firma.
+8. Generación y persistencia del ZIP.
+9. Transporte REST.
+10. Persistencia del ticket.
+11. Recuperación del CDR.
+
+Si falla cualquier paso anterior al transporte, no se genera ZIP ni se llama a
+SUNAT.
 
 ### Validación
 
@@ -85,6 +124,16 @@ firma **después** de la composición.
 - No declarar conformidad completa: las validaciones REST de SUNAT siguen fuera
   del alcance offline.
 
+### Control de versiones normativas
+
+- Mantener documentado que el XSL 2.1 actualizado al 17/11/2026 respondió `403`
+  y no fue posible descargarlo en este entorno.
+- No simular su contenido ni declarar conformidad contra esa versión.
+- La evidencia principal usa el XSL 2.0.1 enlazado desde la página oficial de
+  GRE.
+- Antes de habilitar producción, determinar si la versión 2.1 es necesaria para
+  el contrato vigente y, si lo es, incorporarla con hash y re-ejecutar la matriz.
+
 ### Transporte
 
 - Reutilizar el transporte REST, ticket, polling `98/99/0`, CDR y reconciliación
@@ -92,14 +141,20 @@ firma **después** de la composición.
 - No reenviar en timeout; conciliar con la misma identidad e idempotency key.
 - Persistir XML, ZIP, ticket, CDR y hashes.
 
-### Pruebas
+### Pruebas y trazabilidad
 
 - Mapper y dominio para `31`.
-- Composición XML: remitente, anotación, subcontratista y pagador.
+- Builder: remitente, anotación, subcontratista y pagador.
 - XSD: fixtures positivos y negativos.
 - Contrato: reglas representativas del XLSX (16/17, 51, 60–63, 41–48, 52–58).
+- Firma: verificación criptográfica después de firmar y antes de comprimir.
 - Transporte: ticket, `98`, `0`, `99`, CDR y conciliación sin reenvío.
-- Live beta: guía `31` nueva aceptada con CDR `0`.
+- Live beta: guía `31` nueva aceptada con CDR `0` si el entorno está disponible.
+- Matriz de trazabilidad de las **278 reglas** en
+  `docs/gre/evidence/gre-031-rule-traceability.csv`, con estado
+  `VERIFIED`, `PENDING`, `NOT_APPLICABLE` o `REST_ONLY` y test asociado.
+- Regresión completa de facturas, boletas, notas de crédito, notas de débito y
+  GRE Remitente `09`.
 
 ## OUT OF SCOPE
 
@@ -157,17 +212,22 @@ invariants:
 ```bash
 cd /home/lucas/Proyectos/librefact
 python3 docs/gre/evidence/validate_contract.py
+python3 docs/gre/evidence/check_rule_traceability.py
 
 cd services/greenter-adapter
-vendor/bin/phpunit tests/Gre31ContractComposerTest.php
+vendor/bin/phpunit tests/Gre31DespatchBuilderTest.php
 vendor/bin/phpunit tests/Gre31XmlValidationTest.php
+vendor/bin/phpunit tests/Gre31SignatureTest.php
 vendor/bin/phpunit tests/Gre31TransportTest.php
 vendor/bin/phpunit tests/GreDespatch*.php
 vendor/bin/phpunit tests/GreCredentialStoreTest.php
+vendor/bin/phpunit
 
 cd /home/lucas/Proyectos/librefact
 PYTHONPATH="$PWD:$PWD/vendor/systutor-core/src" .venv/bin/python -m pytest \
   plugins/gre/tests -q
+PYTHONPATH="$PWD:$PWD/vendor/systutor-core/src" .venv/bin/python -m pytest \
+  plugins/ventas/facturacion/tests -q
 
 # Live SUNAT beta: crea guía 31 nueva, obtiene ticket y exige CDR 0.
 LIBREFACT_REQUIRE_LIVE_SUNAT=1 \
@@ -175,7 +235,7 @@ PYTHONPATH="$PWD:$PWD/vendor/systutor-core/src" .venv/bin/python -m pytest \
   plugins/gre/tests/test_gre31_sunat_beta_live.py -q -s
 
 git diff --check -- A-SPECS/0061-gre-transportista-31.md plugins/gre \
-  services/greenter-adapter/src/Gre \
+  services/greenter-adapter/src/Gre services/greenter-adapter/templates \
   services/greenter-adapter/src/Http/GreDespatchEndpoint.php \
   services/greenter-adapter/tests docs/gre/evidence
 test -z "$(git diff --name-only -- services/greenter-adapter/composer.json \
@@ -208,6 +268,7 @@ change_surface:
     - A-SPECS/0061-gre-transportista-31.md
     - plugins/gre/**
     - services/greenter-adapter/src/Gre/**
+    - services/greenter-adapter/templates/**
     - services/greenter-adapter/src/Http/GreDespatchEndpoint.php
     - services/greenter-adapter/router.php
     - services/greenter-adapter/tests/Gre31*.php
@@ -310,4 +371,7 @@ structural_constraints:
 - [ ] Traceability established
 - [ ] `STRUCTURAL_READY`: XML 31 firmado valida contra XSD oficial
 - [ ] `CONTRACT_VALIDATED`: `validate_contract.py` pasa sin GAP-16/51/60-63
-- [ ] `BETA_VALIDATED`: guía 31 aceptada por SUNAT beta con CDR `0`
+- [ ] `BETA_VALIDATED`: guía 31 aceptada por SUNAT beta con CDR `0` si el entorno está disponible
+- [ ] Matriz de trazabilidad de las 278 reglas generada y revisada
+- [ ] XSL 2.1 documentado como no disponible y decisión de producción explícita
+- [ ] Emisión productiva de GRE 31 permanece deshabilitada
