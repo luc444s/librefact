@@ -1,24 +1,24 @@
 import type { PluginFrontendContext, PluginFrontendRegistration } from "@systutor/sdk/frontend";
 
-import { DocumentSeriesPage } from "./pages/DocumentSeriesPage";
+import { ConfigurationPage } from "./pages/ConfigurationPage";
 
 export function registerPlugin(ctx: PluginFrontendContext): PluginFrontendRegistration {
   return {
     pluginId: "configuracion",
     routes: [
       {
-        path: "configuracion/facturacion/series",
-        title: "Series y correlativos",
-        component: DocumentSeriesPage,
-        requiredPermissions: ["configuracion.document_series.read"],
+        path: "configuracion/facturacion",
+        title: "Configuración",
+        component: ConfigurationPage,
+        requiredPermissions: ["configuracion.document_series.read", "configuracion.certificate.read"],
       },
     ],
     navigation: [
       {
-        to: `${ctx.appBasePath}/configuracion/facturacion/series`,
-        label: "Series y correlativos",
+        to: `${ctx.appBasePath}/configuracion/facturacion`,
+        label: "Configuración",
         group: "Configuración",
-        requiredPermissions: ["configuracion.document_series.read"],
+        requiredPermissions: ["configuracion.document_series.read", "configuracion.certificate.read"],
       },
     ],
     widgets: [],

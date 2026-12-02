@@ -55,7 +55,10 @@ final class EmitDocumentRequestMapper
                     isset($item['product_scheme']) ? (string) $item['product_scheme'] : '',
                     isset($item['unit_code']) ? (string) $item['unit_code'] : '',
                     isset($item['unit_scheme']) ? (string) $item['unit_scheme'] : '',
-                    isset($item['sku']) ? (string) $item['sku'] : ''
+                    isset($item['sku']) ? (string) $item['sku'] : '',
+                    (float) ($item['discount'] ?? 0.0),
+                    isset($item['subtotal']) ? (float) $item['subtotal'] : null,
+                    (string) ($item['tax_affectation_code'] ?? '10')
                 ),
                 $payload['items']
             ),

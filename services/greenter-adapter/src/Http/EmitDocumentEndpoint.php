@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Librefact\GreenterAdapter\Http;
 
+use Librefact\GreenterAdapter\Certificate\SigningMaterialResolver;
 use Librefact\GreenterAdapter\Mapping\EmitDocumentRequestMapper;
 use Librefact\GreenterAdapter\Sunat\SunatInvoiceSender;
 use Librefact\GreenterAdapter\Sunat\SunatSubmissionCredentials;
@@ -14,6 +15,31 @@ use Librefact\GreenterAdapter\Xml\EmitDocumentXmlSigner;
 
 final class EmitDocumentEndpoint
 {
+    /** @var SigningMaterialResolver|null */
+    private $resolver;
+
+    public function __construct(?SigningMaterialResolver $resolver = null)
+    {
+        $this->resolver = $resolver;
+    }
+
+    /**
+     * @return array{certificate_pem:string, sol_user:string, sol_password:string, source:string}
+     */
+    public function resolveSigningMaterial(string $ruc): array
+    {
+        return $this->resolver()->resolve($ruc);
+    }
+
+    private function resolver(): SigningMaterialResolver
+    {
+        if ($this->resolver === null) {
+            $this->resolver = new SigningMaterialResolver();
+        }
+
+        return $this->resolver;
+    }
+
     /**
      * @param array<string, mixed> $payload
      * @return array{status_code:int, body:array<string, mixed>}
@@ -106,14 +132,9 @@ final class EmitDocumentEndpoint
             $xmlGenerator = new EmitDocumentXmlGenerator();
             $unsignedXml = $xmlGenerator->generate($request);
 
-            $certPath = getenv('LIBREFACT_SUNAT_CERT_PATH') ?: '';
-            $certContent = '';
-            if ($certPath !== '' && is_file($certPath)) {
-                $certContent = file_get_contents($certPath) ?: '';
-            }
-            if ($certContent === '') {
-                $certContent = getenv('LIBREFACT_SUNAT_CERT_PEM') ?: '';
-            }
+            $ruc = (string) ($payload['issuer']['ruc'] ?? '');
+            $material = $this->resolveSigningMaterial($ruc);
+            $certContent = $material['certificate_pem'];
             if ($certContent === '') {
                 return [
                     'status_code' => 500,
@@ -134,9 +155,8 @@ final class EmitDocumentEndpoint
             $signedXml = (new EmitDocumentXmlSigner())->sign($unsignedXml, $certContent);
             $signedHash = hash('sha256', $signedXml);
 
-            $solUser = getenv('LIBREFACT_SUNAT_SOL_USER') ?: '';
-            $solPassword = getenv('LIBREFACT_SUNAT_SOL_PASSWORD') ?: '';
-            $ruc = $payload['issuer']['ruc'] ?? '';
+            $solUser = $material['sol_user'];
+            $solPassword = $material['sol_password'];
 
             $credentials = new SunatSubmissionCredentials($ruc, $solUser, $solPassword);
             $sender = new SunatInvoiceSender();

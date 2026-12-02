@@ -8,8 +8,10 @@
   "frontend_entrypoint": "frontend/register.tsx",
   "permissions": [
     "configuracion.document_series.read",
-    "configuracion.document_series.manage"
+    "configuracion.document_series.manage",
+    "configuracion.certificate.read",
+    "configuracion.certificate.manage"
   ],
   "events": [],
-  "description": "Configuración fiscal de series y correlativos"
+  "description": "Configuración fiscal de series, correlativos y certificado SUNAT"
 }

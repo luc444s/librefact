@@ -79,7 +79,7 @@ final class EmitDocumentGreenterMapper
 
     private function toDetail(DocumentItem $item): SaleDetail
     {
-        $taxable = $item->unitValue * $item->quantity;
+        $taxable = $item->subtotal;
 
         $detail = (new SaleDetail())
             ->setUnidad($item->unitCode ?: 'ZZ')
@@ -90,10 +90,14 @@ final class EmitDocumentGreenterMapper
             ->setMtoBaseIgv($taxable)
             ->setPorcentajeIgv($item->taxRate)
             ->setIgv($item->igv)
-            ->setTipAfeIgv('10')
+            ->setTipAfeIgv($item->taxAffectationCode)
             ->setTotalImpuestos($item->igv)
             ->setMtoPrecioUnitario($item->total / $item->quantity)
             ->setMtoValorVenta($taxable);
+
+        if ($item->discount > 0) {
+            $detail->setDescuento($item->discount);
+        }
 
         if ($item->productCode !== '') {
             $detail->setCodProdSunat($item->productCode);

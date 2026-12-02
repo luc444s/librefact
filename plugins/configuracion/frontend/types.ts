@@ -29,3 +29,24 @@ export type DocumentSeriesUpdatePayload = {
   is_default?: boolean;
   is_active?: boolean;
 };
+
+export type CertificateMetadata = {
+  ruc: string;
+  subject: string;
+  issuer: string;
+  serial: string;
+  not_before: string;
+  not_after: string;
+  fingerprint_sha256: string;
+  filename: string;
+  sol_user: string;
+  uploaded_at: string;
+};
+
+export type CertificateImportPayload = {
+  file: File;
+  password: string;
+  ruc: string;
+  sol_user: string;
+  sol_password: string;
+};

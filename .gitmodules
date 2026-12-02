@@ -19,9 +19,6 @@
 [submodule "plugins/crm"]
 	path = plugins/crm
 	url = https://github.com/luc444s/systutor-crm.git
-[submodule "plugins/productos"]
-	path = plugins/productos
-	url = https://github.com/luc444s/systutor-productos.git
 [submodule "plugins/stock"]
 	path = plugins/stock
 	url = https://github.com/luc444s/systutor-stock.git

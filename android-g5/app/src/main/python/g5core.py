@@ -20,7 +20,6 @@ PLUGIN_ORDER = [
     "stock",
     "ventas",
     "compras",
-    "pos",
 ]
 
 

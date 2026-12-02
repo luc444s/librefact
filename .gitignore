@@ -2,8 +2,11 @@
 .env.*
 !.env.example
 secrets/
+.venv/
 __pycache__/
 *.py[cod]
 .pytest_cache/
 node_modules/
 dist/
+.playwright-mcp/
+storage/sunat/

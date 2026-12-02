@@ -17,6 +17,9 @@ final class DocumentItem
     public string $unitCode;
     public string $unitScheme;
     public string $sku;
+    public float $discount;
+    public float $subtotal;
+    public string $taxAffectationCode;
 
     public function __construct(
         string $description,
@@ -29,7 +32,10 @@ final class DocumentItem
         string $productScheme = '',
         string $unitCode = '',
         string $unitScheme = '',
-        string $sku = ''
+        string $sku = '',
+        float $discount = 0.0,
+        ?float $subtotal = null,
+        string $taxAffectationCode = '10'
     ) {
         $this->description = $description;
         $this->quantity = $quantity;
@@ -42,5 +48,8 @@ final class DocumentItem
         $this->unitCode = $unitCode;
         $this->unitScheme = $unitScheme;
         $this->sku = $sku;
+        $this->discount = $discount;
+        $this->subtotal = $subtotal ?? (($unitValue * $quantity) - $discount);
+        $this->taxAffectationCode = $taxAffectationCode;
     }
 }

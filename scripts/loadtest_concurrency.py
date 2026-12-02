@@ -267,7 +267,7 @@ def main() -> int:
     ap.add_argument(
         "--only",
         default=None,
-        help="restringe los endpoints a un prefijo de path (p.ej. /plugins/productos/) para atribuir conexiones a un plugin",
+        help="restringe los endpoints a un prefijo de path (p.ej. /plugins/stock/) para atribuir conexiones a un plugin",
     )
     ap.add_argument(
         "--idle-threshold",

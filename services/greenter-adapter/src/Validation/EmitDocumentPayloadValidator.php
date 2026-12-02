@@ -251,6 +251,9 @@ final class EmitDocumentPayloadValidator
             if (array_key_exists('tax_rate', $item)) {
                 $this->requiredNumber($item, $field . '.tax_rate', 0.0, true, $errors);
             }
+            if (array_key_exists('discount', $item)) {
+                $this->requiredNumber($item, $field . '.discount', 0.0, true, $errors);
+            }
 
             if (
                 $this->isNumber($item['quantity'] ?? null)
@@ -258,9 +261,10 @@ final class EmitDocumentPayloadValidator
                 && $this->isNumber($item['igv'] ?? null)
                 && $this->isNumber($item['total'] ?? null)
             ) {
-                $expected = ((float) $item['unit_value'] * (float) $item['quantity']) + (float) $item['igv'];
+                $discount = (float) ($item['discount'] ?? 0.0);
+                $expected = ((float) $item['unit_value'] * (float) $item['quantity']) - $discount + (float) $item['igv'];
                 if (!$this->matches((float) $item['total'], $expected)) {
-                    $this->addError($errors, $field . '.total', $field . '.total must equal unit_value * quantity + igv');
+                    $this->addError($errors, $field . '.total', $field . '.total must equal unit_value * quantity - discount + igv');
                 }
             }
         }

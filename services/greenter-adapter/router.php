@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/vendor/autoload.php';
 
+use Librefact\GreenterAdapter\Http\CertificateEndpoint;
 use Librefact\GreenterAdapter\Http\EmitDocumentEndpoint;
 use Librefact\GreenterAdapter\Support\EnvFileLoader;
 
@@ -19,11 +20,14 @@ $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
 $payload = json_decode(file_get_contents('php://input'), true) ?? [];
 
 try {
-    $endpoint = new EmitDocumentEndpoint();
+    $isCertificatePath = $path === '/certificates/import' || strpos($path, '/certificates/') === 0;
+    $endpoint = $isCertificatePath ? new CertificateEndpoint() : new EmitDocumentEndpoint();
     $result = $endpoint->handle($method, $path, $payload);
     http_response_code($result['status_code']);
     header('Content-Type: application/json');
-    echo json_encode($result['body']);
+    if ($result['status_code'] !== 204) {
+        echo json_encode($result['body']);
+    }
 } catch (\Throwable $e) {
     http_response_code(500);
     header('Content-Type: application/json');

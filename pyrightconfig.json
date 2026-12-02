@@ -1,0 +1,6 @@
+{
+  "extraPaths": [
+    ".",
+    "vendor/systutor-core/src"
+  ]
+}

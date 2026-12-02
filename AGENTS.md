@@ -1,28 +1,56 @@
 # AGENTS.md — librefact
 
-Orquestador minimo para enviar todo trabajo al workflow ADD.
+Guía operativa para aplicar ADD con un nivel de ceremonia proporcional.
 
 ## Regla principal
 
-Todo cambio del repo se ejecuta mediante ADD: una intencion -> una A.SPEC -> una implementacion verificada.
+El pedido explícito del usuario sobre el nivel de ceremonia prevalece. Si pide
+trabajar sin A.SPEC, una implementación directa está autorizada, siempre dentro
+del alcance solicitado y con las verificaciones pertinentes.
+
+Para cambios pequeños, acotados y de bajo riesgo se puede trabajar directamente.
+Para cambios complejos, amplios o de mayor riesgo se recomienda el flujo ADD:
+una intención -> una A.SPEC -> una implementación verificada por GENERATOR. El
+agente debe informar cuando recomiende esa ceremonia, sin bloquear
+innecesariamente el trabajo.
+
+## Flujo ADD disponible: solo template + generator
+
+Cuando se use ADD, este repo trabaja con solo dos piezas:
+
+1. `ADD/ASPEC-TEMPLATE.md` — para definir la A.SPEC.
+2. `ADD/task-tools/GENERATOR.md` — para implementarla y correr su `VERIFICATION`.
+
+No se lanzan `SPEC-REVIEWER`, `VERIFIER`, `TRACE`, `JUDGE` ni skills de
+composición. En el flujo ADD, el hilo principal define la A.SPEC con la
+plantilla, lanza GENERATOR, integra el resultado y revisa el diff. Si la A.SPEC
+necesita ajustes, se corrige y se vuelve a lanzar GENERATOR.
 
 ## Rutas canonicas
 
 - Norma ADD: `ADD/SPECIFICATION.md`
-- Resumen operativo: `ADD/README.md`
-- Plantilla A.SPEC: `ADD/ASPEC-TEMPLATE.md`
-- Task tools: `ADD/task-tools/README.md`
+- Plantilla A.SPEC (única herramienta de definición): `ADD/ASPEC-TEMPLATE.md`
+- Task tool de implementación (único worker): `ADD/task-tools/GENERATOR.md`
 - A.SPEC activas: `A-SPECS/`
 
 ## Enrutamiento
 
-1. Si el pedido cambia codigo, contrato, docs operativas o configuracion: crear/usar una A.SPEC en `A-SPECS/`.
-2. Si la A.SPEC requiere revision: lanzar `ADD/task-tools/SPEC-REVIEWER.md`.
-3. Para implementar una A.SPEC: lanzar `ADD/task-tools/GENERATOR.md` con contexto fresco.
-4. Para verificar contrato e invariantes: lanzar `ADD/task-tools/VERIFIER.md`.
-5. Para trazabilidad o integracion: usar `ADD/task-tools/TRACE.md` y las skills ADD correspondientes.
-6. Si aparece contradiccion sistemica: usar `ADD/task-tools/JUDGE.md`.
+1. Respetar cualquier instrucción explícita del usuario sobre usar o evitar ADD.
+2. Si no hay instrucción, implementar directamente los cambios pequeños y
+   considerar A.SPEC/GENERATOR para los complejos o riesgosos.
+3. Si se usa ADD, crear o usar una A.SPEC en `A-SPECS/` con
+   `ADD/ASPEC-TEMPLATE.md` y lanzar `ADD/task-tools/GENERATOR.md` con contexto
+   fresco.
+4. GENERATOR ejecuta únicamente lo declarado en `change_surface.allowed`,
+   respeta `prohibited`, corre `VERIFICATION` y reporta
+   `IMPLEMENTED / VERIFICATION / GAPS`.
+5. El hilo principal integra, revisa el diff contra la A.SPEC y cierra la
+   trazabilidad.
 
 ## Regla de subagentes
 
-Cada task tool se lanza con `Task(subagent_type=general)` y prompt igual al contenido del archivo correspondiente mas el input concreto. El hilo principal integra resultados; no reenvia historial conversacional.
+Cuando se opte por el flujo ADD, solo se lanza GENERATOR, con
+`Task(subagent_type=general)` y prompt igual al contenido de
+`ADD/task-tools/GENERATOR.md` más el input concreto (ruta A.SPEC, comandos de
+verificación, branch/target). El hilo principal integra resultados y no reenvía
+el historial conversacional.
