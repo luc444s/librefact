@@ -105,7 +105,7 @@ final class GreDespatchTransportTest extends TestCase
         $result = $transport->emit($payload);
 
         self::assertFalse($result['success']);
-        self::assertSame('GRE_31_NOT_READY', $result['code']);
+        self::assertSame('INVALID_REQUEST', $result['code']);
         self::assertFalse(isset($capture->sent));
     }
 }

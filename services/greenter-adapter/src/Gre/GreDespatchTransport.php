@@ -37,13 +37,21 @@ final class GreDespatchTransport
     /** @var callable|null */
     private $apiFactory;
 
+    /** @var Gre31XmlValidator */
+    private $validator31;
+
+    /** @var Gre31SignatureVerifier */
+    private $signatureVerifier;
+
     public function __construct(
         ?GreDespatchXmlBuilder $xml = null,
         ?GreDespatchMapper $mapper = null,
         ?object $materialResolver = null,
         ?object $credentialStore = null,
         ?object $api = null,
-        ?callable $apiFactory = null
+        ?callable $apiFactory = null,
+        ?Gre31XmlValidator $validator31 = null,
+        ?Gre31SignatureVerifier $signatureVerifier = null
     ) {
         $this->xml = $xml ?? new GreDespatchXmlBuilder();
         $this->mapper = $mapper ?? new GreDespatchMapper();
@@ -51,6 +59,8 @@ final class GreDespatchTransport
         $this->credentialStore = $credentialStore;
         $this->api = $api;
         $this->apiFactory = $apiFactory;
+        $this->validator31 = $validator31 ?? new Gre31XmlValidator();
+        $this->signatureVerifier = $signatureVerifier ?? new Gre31SignatureVerifier();
     }
 
     /**
@@ -91,13 +101,26 @@ final class GreDespatchTransport
         try {
             $document = $this->mapper->map($payload);
             $material = $this->material($ruc);
-            $signedXml = $this->xml->sign($this->xml->build($document), $material['certificate_pem']);
+            $unsignedXml = $this->xml->build($document);
+            $signedXml = $this->xml->sign($unsignedXml, $material['certificate_pem']);
+            if ((string) $payload['document_type'] === '31') {
+                $this->validator31->assertValid($signedXml);
+                $this->signatureVerifier->assertValid($signedXml, $material['certificate_pem']);
+            }
             $zip = (new ZipFly())->compress($filename.'.xml', $signedXml);
             if (!is_string($zip)) {
                 throw new \RuntimeException('No se pudo comprimir el XML GRE.');
             }
         } catch (\Throwable $exception) {
-            return $this->failure('SIGNING_ERROR', $exception);
+            $code = strpos($exception->getMessage(), 'XSD_') === 0
+                || strpos($exception->getMessage(), 'SIGNATURE_') === 0
+                || strpos($exception->getMessage(), 'MISSING_') === 0
+                || strpos($exception->getMessage(), 'INVALID_') === 0
+                || strpos($exception->getMessage(), 'DUPLICATE_') === 0
+                ? 'VALIDATION_ERROR'
+                : 'SIGNING_ERROR';
+
+            return $this->failure($code, $exception);
         }
 
         try {

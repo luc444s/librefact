@@ -20,6 +20,19 @@ from plugins.gre.backend.services import adapter_client, artifacts, preflight
 SERIES_PATTERN = re.compile(r"^[TV][0-9]{3}$")
 SENT_TRANSPORT_STATES = ("SENT", "TIMEOUT", "RECONCILING", "DELIVERED", "TRANSPORT_ERROR")
 FINAL_TAX_STATES = ("ACCEPTED", "ACCEPTED_WITH_OBSERVATIONS", "REJECTED")
+GRE31_INDICATORS = {
+    "SUNAT_Envio_IndicadorTransbordoProgramado",
+    "SUNAT_Envio_IndicadorRetornoVehiculoEnvaseVacio",
+    "SUNAT_Envio_IndicadorRetornoVehiculoVacio",
+    "SUNAT_Envio_IndicadorTrasporteSubcontratado",
+    "SUNAT_Envio_IndicadorPagadorFlete_Remitente",
+    "SUNAT_Envio_IndicadorPagadorFlete_Subcontratador",
+    "SUNAT_Envio_IndicadorPagadorFlete_Tercero",
+    "SUNAT_Envio_IndicadorTrasladoTotal",
+}
+PAYER_PREFIX = "SUNAT_Envio_IndicadorPagadorFlete_"
+SUBCONTRACT_INDICATOR = "SUNAT_Envio_IndicadorTrasporteSubcontratado"
+PAYER_THIRD_INDICATOR = "SUNAT_Envio_IndicadorPagadorFlete_Tercero"
 
 
 class ConflictError(GreConflict):
@@ -49,6 +62,8 @@ def _validate_payload(request: dict) -> None:
         raise ValueError("La serie GRE debe tener el formato T### o V###")
     if document_type == "09" and not series.startswith("T"):
         raise ValueError("El tipo 09 requiere una serie T###")
+    if document_type == "31" and not series.startswith("V"):
+        raise ValueError("El tipo 31 requiere una serie V###")
     if not re.match(r"^\d{4}-\d{2}-\d{2}$", str(request.get("issue_date") or "")):
         raise ValueError("La fecha de emisión GRE debe tener formato AAAA-MM-DD")
     recipient = request.get("recipient")
@@ -67,9 +82,65 @@ def _validate_payload(request: dict) -> None:
     if not isinstance(items, list) or not items:
         raise ValueError("La guía requiere al menos un bien trasladado")
 
+    if document_type == "31":
+        _validate_transportista(request)
+
+
+def _validate_transportista(request: dict) -> None:
+    sender = request.get("sender")
+    if not isinstance(sender, dict):
+        raise ValueError("La guía 31 requiere remitente")
+    for field in ("doc_type", "doc_number", "name"):
+        if not str(sender.get(field) or "").strip():
+            raise ValueError(f"El remitente requiere {field}")
+    if str(sender.get("doc_type")) != "6" or re.match(
+        r"^[0-9]{11}$", str(sender.get("doc_number") or "")
+    ) is None:
+        raise ValueError("El remitente requiere RUC schemeID=6 de 11 dígitos")
+
+    subcontractor = request.get("subcontractor")
+    if isinstance(subcontractor, dict) and (
+        str(subcontractor.get("doc_type")) != "6"
+        or re.match(r"^[0-9]{11}$", str(subcontractor.get("doc_number") or "")) is None
+    ):
+        raise ValueError("El subcontratador requiere RUC schemeID=6 de 11 dígitos")
+
+    vehicle = request.get("vehicle")
+    if not isinstance(vehicle, dict) or not str(vehicle.get("plate") or ""):
+        raise ValueError("La guía 31 requiere la placa del vehículo principal")
+    if re.match(r"^[A-Z0-9]{6,8}$", str(vehicle["plate"])) is None:
+        raise ValueError("La placa del vehículo principal no es válida")
+    if len(request.get("secondary_vehicles") or []) > 2:
+        raise ValueError("La guía 31 admite como máximo dos vehículos secundarios")
+
+    driver = request.get("driver")
+    if not isinstance(driver, dict):
+        raise ValueError("La guía 31 requiere un conductor principal")
+    for field in ("doc_type", "doc_number", "first_name", "family_name", "license"):
+        if not str(driver.get(field) or "").strip():
+            raise ValueError(f"El conductor requiere {field}")
+    if len(request.get("secondary_drivers") or []) > 2:
+        raise ValueError("La guía 31 admite como máximo dos conductores secundarios")
+
+    indicators = list((request.get("shipment") or {}).get("indicators") or [])
+    if len(indicators) != len(set(indicators)):
+        raise ValueError("No se permite repetir indicadores de traslado")
+    if any(indicator not in GRE31_INDICATORS for indicator in indicators):
+        raise ValueError("Indicador de traslado no permitido por el catálogo oficial")
+    if sum(1 for indicator in indicators if indicator.startswith(PAYER_PREFIX)) > 1:
+        raise ValueError("Solo se permite un indicador de pagador de flete")
+    if SUBCONTRACT_INDICATOR in indicators and not isinstance(request.get("subcontractor"), dict):
+        raise ValueError("El indicador de subcontratación exige subcontratador")
+    if PAYER_THIRD_INDICATOR in indicators and not isinstance(request.get("payer"), dict):
+        raise ValueError("El pagador del flete por tercero exige sus datos")
+
+    for item in request.get("items") or []:
+        if item.get("normalized_good") is True and re.match(r"^\d{10}$", str(item.get("tariff_code") or "")) is None:
+            raise ValueError("El bien normalizado exige una partida arancelaria de 10 dígitos")
+
 
 def _snapshot(request: dict, *, issuer_ruc: str, environment: str, number: int) -> dict:
-    return {
+    snapshot = {
         "environment": environment,
         "issuer_ruc": issuer_ruc,
         "issuer_name": request.get("issuer_name") or "EMISOR PRUEBA SAC",
@@ -81,6 +152,23 @@ def _snapshot(request: dict, *, issuer_ruc: str, environment: str, number: int) 
         "shipment": request["shipment"],
         "items": request["items"],
     }
+    optional = (
+        "note",
+        "sender",
+        "subcontractor",
+        "payer",
+        "carrier",
+        "vehicle",
+        "secondary_vehicles",
+        "driver",
+        "secondary_drivers",
+        "related_documents",
+        "annotation",
+    )
+    for key in optional:
+        if request.get(key) not in (None, [], ""):
+            snapshot[key] = request[key]
+    return snapshot
 
 
 def _find_by_idempotency(
@@ -182,11 +270,6 @@ def create_document(
 ) -> GreDocument:
     env = preflight.environment(str(request.get("environment") or ""))
     document_type = str(request.get("document_type") or "09")
-    if document_type == "31":
-        raise GreNotReady(
-            "GRE Transportista 31 no está habilitado en este corte.",
-            code="GRE_31_NOT_READY",
-        )
 
     normalized = _normalized_request(request)
     digest = _digest(normalized)
@@ -306,11 +389,6 @@ def emit_document(
     document = get_document(db, tenant_id=tenant_id, document_id=document_id)
     if document is None:
         raise GreNotFound("Guía GRE no encontrada", code="DOCUMENT_NOT_FOUND")
-    if document.document_type == "31":
-        raise GreNotReady(
-            "GRE Transportista 31 no está habilitado en este corte.",
-            code="GRE_31_NOT_READY",
-        )
     if document.doc_status == "ISSUED" and document.transport_status in SENT_TRANSPORT_STATES:
         return document
     if document.transport_status != "PENDING":

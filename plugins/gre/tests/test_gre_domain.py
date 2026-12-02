@@ -50,21 +50,21 @@ def test_series_never_rewinds_a_reserved_correlative(db, certificate):
         )
 
 
-def test_type31_is_modeled_but_never_emitted(db, certificate):
+def test_type31_requires_complete_transportista_payload(db, certificate):
     _series(db, certificate["tenant_id"], document_type="31", value="V001")
-    with pytest.raises(GreNotReady) as error:
+    with pytest.raises(ValueError):
         documents.create_document(
             db,
             tenant_id=certificate["tenant_id"],
-            idempotency_key="synthetic-31",
+            idempotency_key="synthetic-31-incomplete",
             request=despatch_request(document_type="31", series="V001"),
             emit=True,
             preflight_client=ReadyClient(),
         )
-    assert error.value.code == "GRE_31_NOT_READY"
 
     row = db.query(GreSeries).filter_by(series="V001").one()
     assert row.next_number == 1
+    assert documents.list_documents(db, tenant_id=certificate["tenant_id"]) == []
 
 
 def test_not_ready_preflight_creates_nothing_and_reserves_nothing(db, certificate):

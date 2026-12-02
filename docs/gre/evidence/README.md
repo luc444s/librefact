@@ -57,15 +57,35 @@ validate_contract.py         # XSD + reglas contractuales falsables
 cd docs/gre/evidence
 python3 build_matrix.py sources/sunat/ValidacionesGREv20261106_publicacion_v1.0.xlsx .
 python3 render_matrix.py
+php build_gre31_fixture.php
 python3 make_fixtures.py
 python3 validate_contract.py
+python3 check_rule_traceability.py
 xmllint --noout --schema schema/maindoc/UBL-DespatchAdvice-2.1.xsd \
   fixtures/gre31-max-signed.xml
 ```
 
 `validate_contract.py` devuelve `0` cuando cada fixture produce los códigos
-esperados. El fixture maximal de Greenter produce `GAP-16` (remitente
-obligatorio ausente), que es precisamente el hallazgo principal.
+esperados.
+
+- `gre31-raw-greenter*.xml` es la salida directa de `DespatchBuilder` 5.5 y
+  conserva la evidencia del gap original: `GAP-16`, `GAP-60/61` y `GAP-62/63`.
+- `gre31-max*.xml` es la salida del builder 0061: incluye remitente,
+  subcontratador, pagador y anotación; valida contra el XSD oficial y no produce
+  esos gaps.
+
+## Trazabilidad de las 278 reglas
+
+`gre-031-rule-traceability.csv` contiene una fila por cada regla de
+`gre-031-rules.csv`, con estado `VERIFIED`, `PENDING`, `NOT_APPLICABLE` o
+`REST_ONLY` y la prueba local asociada cuando existe. Verificación:
+
+```bash
+python3 check_rule_traceability.py
+```
+
+Las reglas que dependen de listados, padrones o comparaciones de nombre/estado
+en SUNAT quedan como `REST_ONLY`; no se simulan offline.
 
 ## Redistribución
 

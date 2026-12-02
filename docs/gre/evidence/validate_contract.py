@@ -235,7 +235,10 @@ def contract_checks(tree) -> list[dict]:
 
 
 EXPECTED = {
-    'gre31-max-signed.xml': ['GAP-16'],
+    'gre31-raw-greenter.xml': ['GAP-16', 'GAP-60/61', 'GAP-62/63'],
+    'gre31-raw-greenter-signed.xml': ['GAP-16', 'GAP-60/61', 'GAP-62/63'],
+    'gre31-max.xml': [],
+    'gre31-max-signed.xml': [],
     'gre31-invalid-type.xml': ['1051'],
     'gre31-invalid-plate.xml': ['2567'],
     'gre31-invalid-weight.xml': ['2523'],

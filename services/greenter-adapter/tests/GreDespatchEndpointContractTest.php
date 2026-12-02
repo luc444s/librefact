@@ -89,8 +89,8 @@ final class GreDespatchEndpointContractTest extends TestCase
         $capture = new stdClass();
         $response = $this->endpoint($capture)->handle('POST', '/gre/despatches/emit', $payload);
 
-        self::assertSame(409, $response['status_code']);
-        self::assertSame('GRE_31_NOT_READY', $response['body']['code']);
+        self::assertSame(400, $response['status_code']);
+        self::assertSame('INVALID_REQUEST', $response['body']['code']);
         self::assertFalse(isset($capture->sent));
     }
 

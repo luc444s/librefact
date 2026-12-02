@@ -32,6 +32,45 @@ def despatch_request(**overrides) -> dict:
     return request
 
 
+def despatch31_request(**overrides) -> dict:
+    request = despatch_request(
+        document_type="31",
+        series="V001",
+        issuer_name="TRANSPORTISTA PRUEBA SAC",
+        sender={
+            "doc_type": "6",
+            "doc_number": "20111111111",
+            "name": "REMITENTE PRUEBA SAC",
+        },
+        vehicle={"plate": "ABC123", "circulation": "TUC1234567890"},
+        driver={
+            "doc_type": "1",
+            "doc_number": "12345678",
+            "first_name": "JUAN",
+            "family_name": "PEREZ",
+            "license": "Q12345678",
+        },
+    )
+    request["shipment"] = {
+        **request["shipment"],
+        "description": "VENTA",
+        "packages": 2,
+        "indicators": ["SUNAT_Envio_IndicadorRetornoVehiculoVacio"],
+    }
+    request["items"] = [
+        {
+            "code": "BIEN-1",
+            "description": "BIEN DE PRUEBA",
+            "quantity": 2,
+            "unit": "NIU",
+            "tariff_code": "1234567890",
+            "normalized_good": True,
+        }
+    ]
+    request.update(overrides)
+    return request
+
+
 def emit_result(ticket: str = "TICKET-SINTETICO-001") -> dict:
     return {
         "success": True,

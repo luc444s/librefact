@@ -28,6 +28,10 @@ final class GreDespatchMapper
      */
     public function validate(array $payload): array
     {
+        if ((string) ($payload['document_type'] ?? '') === '31') {
+            return (new Gre31DespatchMapper())->validate($payload);
+        }
+
         $errors = [];
         $required = ['environment', 'issuer_ruc', 'document_type', 'series', 'number', 'issue_date', 'recipient', 'shipment', 'items'];
         foreach ($required as $field) {
@@ -39,9 +43,6 @@ final class GreDespatchMapper
         $type = (string) ($payload['document_type'] ?? '');
         if ($type !== '' && !in_array($type, self::TYPES, true)) {
             $errors[] = ['code' => 'INVALID_DOCUMENT_TYPE', 'message' => 'El tipo de guía debe ser 09 o 31.'];
-        }
-        if ($type === '31') {
-            $errors[] = ['code' => 'GRE_31_NOT_READY', 'message' => 'GRE Transportista 31 no está habilitado en este corte.'];
         }
 
         $ruc = (string) ($payload['issuer_ruc'] ?? '');
@@ -112,6 +113,10 @@ final class GreDespatchMapper
      */
     public function map(array $payload): Despatch
     {
+        if ((string) ($payload['document_type'] ?? '') === '31') {
+            return (new Gre31DespatchMapper())->map($payload);
+        }
+
         $company = (new Company())
             ->setRuc((string) $payload['issuer_ruc'])
             ->setRazonSocial((string) ($payload['issuer_name'] ?? 'EMISOR PRUEBA SAC'));

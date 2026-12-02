@@ -64,7 +64,7 @@ de 0059, 0061 y 0062 esté preparado. Por eso el orden de trabajo es
 | Corte | Objetivo | Depende de | Estado |
 |---|---|---|---|
 | 0059 | **Dominio + transporte GRE Remitente `09`**: modelo, persistencia, series `T###`/`V###`, reserva atómica de correlativo tras `preflight READY`, OAuth2, envío, ticket, polling `98/99/0`, CDR, conciliación e idempotencia | 0057, 0058 | 📝 |
-| 0061 | GRE Transportista `31` (backend) | 0059; evidencia 0061 | 📝 |
+| 0061 | GRE Transportista `31` (backend) | 0059; evidencia 0061 | 🟡 |
 | 0062 | Baja, contingencia y GRE por evento (backend) | Operación oficial SUNAT | ⏳ |
 | 0060 | **UI GRE + E2E real final**: configuración de series/credenciales, emisión y consulta; prueba E2E real con backend ya preparado | 0059, 0061, 0062 | ⏳ |
 
@@ -77,8 +77,9 @@ de 0059, 0061 y 0062 esté preparado. Por eso el orden de trabajo es
 > `docs/gre/gre-031-greenter-audit.md`. A.SPEC en
 > `A-SPECS/0061-gre-transportista-31.md`. `STRUCTURAL_READY` ✅;
 > `CONTRACT_VALIDATED` ❌ por el remitente obligatorio (campos 16/17) y gaps
-> condicionales 51, 60–61 y 62–63. Pendiente implementar las extensiones y
-> validar contra SUNAT beta.
+> condicionales 51, 60–61 y 62–63. **Builder 0061 implementado:** los gaps
+> locales están cerrados, XSD y contrato pasan, y `09` conserva su suite. Queda
+> `BETA_VALIDATED` pendiente de credenciales reales; producción deshabilitada.
 
 Reglas para estos cortes:
 

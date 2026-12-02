@@ -7,21 +7,21 @@ rules=list(csv.DictReader(open('gre-031-rules.csv', encoding='utf-8')))
 support={
  '1':'OK','2':'OK','3':'OK','4':'OK','5':'OK','6':'OK','7':'OK',
  '8':'OK_ATTR','9':'OK','10':'OK','11':'OK_ATTR','12':'OK','13':'OK','14':'OK','15':'OK_ATTR',
- '16':'GAP_REQUIRED','17':'GAP_REQUIRED','18':'OK_ATTR','19':'OK',
+ '16':'OK','17':'OK','18':'OK_ATTR','19':'OK',
  '20':'OK','21':'OK','22':'OK_ATTR','23':'OK','24':'OK','25':'OK','26':'OK','27 / 28':'OK',
  '29':'OK','30':'OK','31':'OK','32':'OK','33':'OK','34':'OK',
  '35':'OK','36':'OK','37':'OK_ATTR','38':'OK','39':'OK','40':'OK_ATTR',
  '41':'OK','42':'OK_ATTR','43':'OK','44':'OK','45':'OK','46':'OK_ATTR','47':'OK','48':'OK',
- '49':'OK','50':'OK','51':'GAP_CONDITIONAL','52':'OK_ATTR',
+ '49':'OK','50':'OK','51':'OK_CONDITIONAL','52':'OK_ATTR',
  '53':'OK','54':'OK','55':'OK','56':'OK','57':'OK','58':'OK',
- '59':'N/A','60':'GAP_CONDITIONAL','61':'GAP_CONDITIONAL','62':'GAP_CONDITIONAL','63':'GAP_CONDITIONAL','64':'EXTERNAL',
+ '59':'N/A','60':'OK_CONDITIONAL','61':'OK_CONDITIONAL','62':'OK_CONDITIONAL','63':'OK_CONDITIONAL','64':'EXTERNAL',
 }
 notes={
  '8':'`schemeID=6`, `schemeName`, `schemeAgencyName`, `schemeURI`',
  '11':'`AgentParty/cbc:CompanyID` con `schemeID` D-37',
  '15':'`IssuerParty` presente',
- '16':'Greenter no emite `Delivery/Despatch/DespatchParty`; usa `SellerSupplierParty` para `tercero`.',
- '17':'Mismo gap que 16.',
+ '16':'Emitido por `Gre31DespatchBuilder` como `Delivery/Despatch/DespatchParty`.',
+ '17':'Emitido por `Gre31DespatchBuilder` con `PartyLegalEntity/RegistrationName`.',
  '18':'`schemeID` y atributos de catálogo 06',
  '22':'`@unitCode` emitido',
  '25':'`CommodityClassification/cbc:ItemClassificationCode`',
@@ -30,16 +30,16 @@ notes={
  '40':'`ShipmentDocumentReference` con `schemeID` D-37',
  '42':'`DriverPerson/cbc:ID` con atributos de catálogo 06',
  '46':'Igual que 42 para conductor secundario',
- '51':'Greenter enumera `DespatchLine/cbc:ID` desde 1; no puede emitir la línea de anotación con `ID=0`.',
+ '51':'Emitido como `DespatchLine/ID=0` solo cuando la regla lo exige.',
  '52':'`@unitCode` KGM/TNE',
  '59':'No debe enviarse en GRE 31 normal; solo aplica a GRE por evento.',
- '60':'Greenter no emite `Shipment/Consignment`.',
- '61':'Greenter no emite `Shipment/Consignment`.',
- '62':'Greenter no emite `OriginatorCustomerParty`.',
- '63':'Greenter no emite `OriginatorCustomerParty`.',
+ '60':'Emitido como `Shipment/Consignment` con `LogisticsOperatorParty`.',
+ '61':'Emitido dentro de `Consignment/LogisticsOperatorParty`.',
+ '62':'Emitido como `OriginatorCustomerParty` cuando el pagador es tercero.',
+ '63':'Emitido dentro de `OriginatorCustomerParty`.',
  '64':'Firma manejada por `EmitDocumentXmlSigner`; no es campo del modelo.',
 }
-labels={'OK':'OK','OK_ATTR':'OK+ATTR','GAP_REQUIRED':'GAP REQUERIDO','GAP_CONDITIONAL':'GAP CONDICIONAL','N/A':'N/A','EXTERNAL':'EXTERNO'}
+labels={'OK':'OK','OK_ATTR':'OK+ATTR','OK_CONDITIONAL':'OK CONDICIONAL','GAP_REQUIRED':'GAP REQUERIDO','GAP_CONDITIONAL':'GAP CONDICIONAL','N/A':'N/A','EXTERNAL':'EXTERNO'}
 
 def esc(x):
     return (x or '').replace('|','\\|').replace('\n',' ').replace('\r',' ')
@@ -101,13 +101,15 @@ for title, nums in sections:
             note=notes.get(n,'')))
     out.append('')
 
-out.append('## Gaps que bloquean `CONTRACT_VALIDATED`')
+out.append('## Estado de los antiguos gaps')
 out.append('')
-out.append('- **Campos 16 y 17 (obligatorios):** Greenter no emite `cac:Shipment/cac:Delivery/cac:Despatch/cac:DespatchParty`. El modelo `Despatch::tercero` se serializa como `cac:SellerSupplierParty`, que no es el path oficial del remitente en una GRE transportista.')
-out.append('- **Campo 51 (condicional):** la anotación opcional exige una `DespatchLine` con `cbc:ID=0`; el template de Greenter usa `loop.index` (1..n) y no permite ese caso.')
-out.append('- **Campos 60–61 (condicionales):** Greenter no emite `cac:Shipment/cac:Consignment` para el subcontratador.')
-out.append('- **Campos 62–63 (condicionales):** Greenter no emite `cac:OriginatorCustomerParty` para el pagador del flete.')
-out.append('- **Campo 59:** no es un gap de 31; el XLSX indica que no debe enviarse salvo GRE por evento.')
+out.append('El builder especializado `Gre31DespatchBuilder` cierra los gaps de Greenter 5.5:')
+out.append('')
+out.append('- **Campos 16 y 17:** emite `cac:Shipment/cac:Delivery/cac:Despatch/cac:DespatchParty` con identificación y razón social del remitente antes de firmar.')
+out.append('- **Campo 51:** emite la anotación como `DespatchLine` con `cbc:ID=0` solo cuando la regla aplica.')
+out.append('- **Campos 60–61:** emite `cac:Shipment/cac:Consignment` con `LogisticsOperatorParty` cuando hay subcontratación.')
+out.append('- **Campos 62–63:** emite `cac:OriginatorCustomerParty` cuando el pagador del flete es tercero.')
+out.append('- **Campo 59:** no se emite en GRE 31 normal; es exclusivo de guía por eventos.')
 out.append('')
 out.append('## Validaciones condicionales y de catálogo')
 out.append('')

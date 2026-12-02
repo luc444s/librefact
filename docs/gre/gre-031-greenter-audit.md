@@ -139,3 +139,22 @@ Sin sustituir Greenter ni escribir un firmador propio:
 
 La decisión de implementar esas extensiones corresponde al corte de
 implementación de 0061, no a esta auditoría.
+
+## Actualización 0061 — extensiones implementadas
+
+El corte `A-SPECS/0061-gre-transportista-31.md` implementó el builder
+especializado `Gre31DespatchBuilder` y cerró los gaps de esta auditoría:
+
+- remitente obligatorio (`DespatchParty`, campos 16/17);
+- anotación condicional (`DespatchLine/ID=0`, campo 51);
+- subcontratador (`Consignment/LogisticsOperatorParty`, campos 60/61);
+- pagador del flete (`OriginatorCustomerParty`, campos 62/63);
+- `StartDate` normalizado y campo 59 no emitido en guía 31 normal.
+
+La evidencia conserva ambos extremos: `gre31-raw-greenter*.xml` demuestra que la
+salida directa de Greenter 5.5 sigue teniendo `GAP-16`, `GAP-60/61` y
+`GAP-62/63`; `gre31-max*.xml` demuestra que el builder 0061 los cierra y valida
+contra el XSD oficial. La matriz
+`docs/gre/evidence/gre-031-rule-traceability.csv` registra las 278 reglas con su
+estado local. `BETA_VALIDATED` sigue pendiente hasta ejecutar la prueba live
+gated con credenciales reales; producción permanece deshabilitada.

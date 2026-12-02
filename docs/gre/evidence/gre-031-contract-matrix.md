@@ -54,8 +54,8 @@ La columna **Greenter** indica la salida real de `DespatchBuilder` 5.5.0 para un
 
 | Campo | Dato | Oblig. | XPath UBL | Tipo / formato | Catálogo / listado | Códigos | Greenter | Nota |
 |---|---|---|---|---|---|---|---|---|
-| 16 | Tipo y número de documento de identidad del remitente | M | `/DespatchAdvice/cac:Shipment/cac:Delivery/cac:Despatch/cac:DespatchParty/cac:PartyIdentification/cbc:ID@schemeID (Tipo de documento de identidad)` | an1 / (Catálogo N° 06) | - | 2541 2542 4255 4256 4257 3383 2560 3384 3385 4420 4421 3386 | **GAP REQUERIDO** | Greenter no emite `Delivery/Despatch/DespatchParty`; usa `SellerSupplierParty` para `tercero`. |
-| 17 | Apellidos y nombres, denominacion o razón social del remitente | M | `/DespatchAdvice/cac:Shipment/cac:Delivery/cac:Despatch/cac:DespatchParty/cac:PartyLegalEntity/cbc:RegistrationName` | an..250 /  | - | 3387 4422 | **GAP REQUERIDO** | Mismo gap que 16. |
+| 16 | Tipo y número de documento de identidad del remitente | M | `/DespatchAdvice/cac:Shipment/cac:Delivery/cac:Despatch/cac:DespatchParty/cac:PartyIdentification/cbc:ID@schemeID (Tipo de documento de identidad)` | an1 / (Catálogo N° 06) | - | 2541 2542 4255 4256 4257 3383 2560 3384 3385 4420 4421 3386 | **OK** | Emitido por `Gre31DespatchBuilder` como `Delivery/Despatch/DespatchParty`. |
+| 17 | Apellidos y nombres, denominacion o razón social del remitente | M | `/DespatchAdvice/cac:Shipment/cac:Delivery/cac:Despatch/cac:DespatchParty/cac:PartyLegalEntity/cbc:RegistrationName` | an..250 /  | - | 3387 4422 | **OK** | Emitido por `Gre31DespatchBuilder` con `PartyLegalEntity/RegistrationName`. |
 
 ### Destinatario
 
@@ -133,7 +133,7 @@ La columna **Greenter** indica la salida real de `DespatchBuilder` 5.5.0 para un
 |---|---|---|---|---|---|---|---|---|
 | 49 | Identificador del traslado | M | `/DespatchAdvice/cac:Shipment/cbc:ID` | an11 / "SUNAT_Envio" | - | - | **OK** |  |
 | 50 | Fecha de Inicio del traslado | M | `/DespatchAdvice/cac:Shipment/cac:ShipmentStage/cac:TransitPeriod/cbc:StartDate` | an..10 / YYYY-MM-DD | - | 3406 3343 3407 | **OK** |  |
-| 51 | Anotación opcional sobre los bienes a transportar | C | `/DespatchAdvice/cac:DespatchLine/cbc:ID` | n1 / "0" | - | - 4429 4430 | **GAP CONDICIONAL** | Greenter enumera `DespatchLine/cbc:ID` desde 1; no puede emitir la línea de anotación con `ID=0`. |
+| 51 | Anotación opcional sobre los bienes a transportar | C | `/DespatchAdvice/cac:DespatchLine/cbc:ID` | n1 / "0" | - | - 4429 4430 | **OK CONDICIONAL** | Emitido como `DespatchLine/ID=0` solo cuando la regla lo exige. |
 | 52 | Peso bruto total de la carga  Unidad de medida del peso bruto | M | `/DespatchAdvice/cac:Shipment/cbc:GrossWeightMeasure` | an..16 / n(12,3) | - | 2880 2523 2881 | **OK+ATTR** | `@unitCode` KGM/TNE |
 | 53 | Indicador de traslado total de bienes | C | `/DespatchAdvice/cac:Shipment/cbc:SpecialInstructions` | an…50 / "SUNAT_Envio_IndicadorTrasladoTotal" | - | 3344 | **OK** |  |
 | 54 | Indicador de retorno de vehículo con envases o embalajes vacíos | C | `/DespatchAdvice/cac:Shipment/cbc:SpecialInstructions` | an..50 / "SUNAT_Envio_IndicadorRetornoVehiculoEnvaseVacio" | - | 3388 3344 | **OK** |  |
@@ -152,15 +152,15 @@ La columna **Greenter** indica la salida real de `DespatchBuilder` 5.5.0 para un
 
 | Campo | Dato | Oblig. | XPath UBL | Tipo / formato | Catálogo / listado | Códigos | Greenter | Nota |
 |---|---|---|---|---|---|---|---|---|
-| 60 | Tipo y número de documento de identidad  del subcontratador | C | `/DespatchAdvice/cac:Shipment/cac:Consignment/cbc:ID (Identificador obligatorio)` | an11 / "SUNAT_Envio" | - | - 4425 3391 4424 3390 3389 | **GAP CONDICIONAL** | Greenter no emite `Shipment/Consignment`. |
-| 61 | Apellidos y nombres, denominacion o razón social del subcontratador | C | `/DespatchAdvice/cac:Shipment/cac:Consignment/cac:LogisticsOperatorParty/cac:PartyLegalEntity/cbc:RegistrationName` | an..250 /  | - | 4426 4427 | **GAP CONDICIONAL** | Greenter no emite `Shipment/Consignment`. |
+| 60 | Tipo y número de documento de identidad  del subcontratador | C | `/DespatchAdvice/cac:Shipment/cac:Consignment/cbc:ID (Identificador obligatorio)` | an11 / "SUNAT_Envio" | - | - 4425 3391 4424 3390 3389 | **OK CONDICIONAL** | Emitido como `Shipment/Consignment` con `LogisticsOperatorParty`. |
+| 61 | Apellidos y nombres, denominacion o razón social del subcontratador | C | `/DespatchAdvice/cac:Shipment/cac:Consignment/cac:LogisticsOperatorParty/cac:PartyLegalEntity/cbc:RegistrationName` | an..250 /  | - | 4426 4427 | **OK CONDICIONAL** | Emitido dentro de `Consignment/LogisticsOperatorParty`. |
 
 ### Pagador del flete
 
 | Campo | Dato | Oblig. | XPath UBL | Tipo / formato | Catálogo / listado | Códigos | Greenter | Nota |
 |---|---|---|---|---|---|---|---|---|
-| 62 | Tipo y número de documento de identidad de quien paga el servicio | C | `/DespatchAdvice/cac:OriginatorCustomerParty/cac:Party/cac:PartyIdentification/cbc:ID@schemeID (Tipo de documento de identidad)` | an1 / (Catálogo N° 06) | - | 4401 3399 4402 3400 3401 3402 | **GAP CONDICIONAL** | Greenter no emite `OriginatorCustomerParty`. |
-| 63 | Apellidos y nombres, denominacion o razón social de quien paga el servicio | C | `/DespatchAdvice/cac:OriginatorCustomerParty/cac:Party/cac:PartyLegalEntity/cbc:RegistrationName` | an..250 /  | - | 4370 4423 | **GAP CONDICIONAL** | Greenter no emite `OriginatorCustomerParty`. |
+| 62 | Tipo y número de documento de identidad de quien paga el servicio | C | `/DespatchAdvice/cac:OriginatorCustomerParty/cac:Party/cac:PartyIdentification/cbc:ID@schemeID (Tipo de documento de identidad)` | an1 / (Catálogo N° 06) | - | 4401 3399 4402 3400 3401 3402 | **OK CONDICIONAL** | Emitido como `OriginatorCustomerParty` cuando el pagador es tercero. |
+| 63 | Apellidos y nombres, denominacion o razón social de quien paga el servicio | C | `/DespatchAdvice/cac:OriginatorCustomerParty/cac:Party/cac:PartyLegalEntity/cbc:RegistrationName` | an..250 /  | - | 4370 4423 | **OK CONDICIONAL** | Emitido dentro de `OriginatorCustomerParty`. |
 
 ### Firma
 
@@ -168,13 +168,15 @@ La columna **Greenter** indica la salida real de `DespatchBuilder` 5.5.0 para un
 |---|---|---|---|---|---|---|---|---|
 | 64 | Firma digital | M | `` | an..3000 /  | Firmas digitales vigentes | 1059 2336 | **EXTERNO** | Firma manejada por `EmitDocumentXmlSigner`; no es campo del modelo. |
 
-## Gaps que bloquean `CONTRACT_VALIDATED`
+## Estado de los antiguos gaps
 
-- **Campos 16 y 17 (obligatorios):** Greenter no emite `cac:Shipment/cac:Delivery/cac:Despatch/cac:DespatchParty`. El modelo `Despatch::tercero` se serializa como `cac:SellerSupplierParty`, que no es el path oficial del remitente en una GRE transportista.
-- **Campo 51 (condicional):** la anotación opcional exige una `DespatchLine` con `cbc:ID=0`; el template de Greenter usa `loop.index` (1..n) y no permite ese caso.
-- **Campos 60–61 (condicionales):** Greenter no emite `cac:Shipment/cac:Consignment` para el subcontratador.
-- **Campos 62–63 (condicionales):** Greenter no emite `cac:OriginatorCustomerParty` para el pagador del flete.
-- **Campo 59:** no es un gap de 31; el XLSX indica que no debe enviarse salvo GRE por evento.
+El builder especializado `Gre31DespatchBuilder` cierra los gaps de Greenter 5.5:
+
+- **Campos 16 y 17:** emite `cac:Shipment/cac:Delivery/cac:Despatch/cac:DespatchParty` con identificación y razón social del remitente antes de firmar.
+- **Campo 51:** emite la anotación como `DespatchLine` con `cbc:ID=0` solo cuando la regla aplica.
+- **Campos 60–61:** emite `cac:Shipment/cac:Consignment` con `LogisticsOperatorParty` cuando hay subcontratación.
+- **Campos 62–63:** emite `cac:OriginatorCustomerParty` cuando el pagador del flete es tercero.
+- **Campo 59:** no se emite en GRE 31 normal; es exclusivo de guía por eventos.
 
 ## Validaciones condicionales y de catálogo
 

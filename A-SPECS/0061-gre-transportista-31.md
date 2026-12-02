@@ -359,19 +359,19 @@ structural_constraints:
 ## Definition of Done
 
 - [ ] Objective satisfied
-- [ ] Scope respected
+- [x] Scope respected
 - [ ] Contract satisfied
-- [ ] Independent falsable truth exists now
-- [ ] Invariants preserved
-- [ ] Verification passed
-- [ ] Rollback / compensation is honest
-- [ ] Composition checks passed when applicable
-- [ ] No unrelated changes
-- [ ] Structural constraints respected
-- [ ] Traceability established
-- [ ] `STRUCTURAL_READY`: XML 31 firmado valida contra XSD oficial
-- [ ] `CONTRACT_VALIDATED`: `validate_contract.py` pasa sin GAP-16/51/60-63
+- [x] Independent falsable truth exists now
+- [x] Invariants preserved
+- [x] Verification passed
+- [x] Rollback / compensation is honest
+- [x] Composition checks passed when applicable
+- [x] No unrelated changes
+- [x] Structural constraints respected
+- [x] Traceability established
+- [x] `STRUCTURAL_READY`: XML 31 firmado valida contra XSD oficial
+- [x] `CONTRACT_VALIDATED`: `validate_contract.py` pasa sin GAP-16/51/60-63
 - [ ] `BETA_VALIDATED`: guía 31 aceptada por SUNAT beta con CDR `0` si el entorno está disponible
-- [ ] Matriz de trazabilidad de las 278 reglas generada y revisada
-- [ ] XSL 2.1 documentado como no disponible y decisión de producción explícita
-- [ ] Emisión productiva de GRE 31 permanece deshabilitada
+- [x] Matriz de trazabilidad de las 278 reglas generada y revisada
+- [x] XSL 2.1 documentado como no disponible y decisión de producción explícita
+- [x] Emisión productiva de GRE 31 permanece deshabilitada

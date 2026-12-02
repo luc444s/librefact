@@ -4,18 +4,12 @@
     "xsd": "PASS",
     "contract_problems": [
       {
-        "code": "GAP-16",
-        "field": "16/17",
-        "message": "Falta Delivery/Despatch/DespatchParty (remitente)"
-      },
-      {
         "code": "GAP-51",
         "field": "51",
         "message": "Falta línea de anotación DespatchLine/ID=0 con descripción"
       }
     ],
     "codes": [
-      "GAP-16",
       "GAP-51"
     ],
     "expected": [
@@ -28,19 +22,13 @@
     "xsd": "PASS",
     "contract_problems": [
       {
-        "code": "GAP-16",
-        "field": "16/17",
-        "message": "Falta Delivery/Despatch/DespatchParty (remitente)"
-      },
-      {
         "code": "3344",
         "field": "53-58",
         "message": "Indicador duplicado"
       }
     ],
     "codes": [
-      "3344",
-      "GAP-16"
+      "3344"
     ],
     "expected": [
       "3344"
@@ -52,19 +40,13 @@
     "xsd": "PASS",
     "contract_problems": [
       {
-        "code": "GAP-16",
-        "field": "16/17",
-        "message": "Falta Delivery/Despatch/DespatchParty (remitente)"
-      },
-      {
         "code": "2567",
         "field": "35/38",
         "message": "Placa inválida: 'abc-12'"
       }
     ],
     "codes": [
-      "2567",
-      "GAP-16"
+      "2567"
     ],
     "expected": [
       "2567"
@@ -79,16 +61,10 @@
         "code": "1051",
         "field": "6",
         "message": "DespatchAdviceTypeCode debe ser 31"
-      },
-      {
-        "code": "GAP-16",
-        "field": "16/17",
-        "message": "Falta Delivery/Despatch/DespatchParty (remitente)"
       }
     ],
     "codes": [
-      "1051",
-      "GAP-16"
+      "1051"
     ],
     "expected": [
       "1051"
@@ -100,19 +76,13 @@
     "xsd": "PASS",
     "contract_problems": [
       {
-        "code": "GAP-16",
-        "field": "16/17",
-        "message": "Falta Delivery/Despatch/DespatchParty (remitente)"
-      },
-      {
         "code": "2523",
         "field": "52",
         "message": "Peso bruto debe ser positivo"
       }
     ],
     "codes": [
-      "2523",
-      "GAP-16"
+      "2523"
     ],
     "expected": [
       "2523"
@@ -122,46 +92,23 @@
   {
     "fixture": "gre31-max-signed.xml",
     "xsd": "PASS",
-    "contract_problems": [
-      {
-        "code": "GAP-16",
-        "field": "16/17",
-        "message": "Falta Delivery/Despatch/DespatchParty (remitente)"
-      }
-    ],
-    "codes": [
-      "GAP-16"
-    ],
-    "expected": [
-      "GAP-16"
-    ],
+    "contract_problems": [],
+    "codes": [],
+    "expected": [],
     "matched": true
   },
   {
     "fixture": "gre31-max.xml",
     "xsd": "FAIL",
-    "contract_problems": [
-      {
-        "code": "GAP-16",
-        "field": "16/17",
-        "message": "Falta Delivery/Despatch/DespatchParty (remitente)"
-      }
-    ],
-    "codes": [
-      "GAP-16"
-    ],
-    "expected": null,
-    "matched": false
+    "contract_problems": [],
+    "codes": [],
+    "expected": [],
+    "matched": true
   },
   {
     "fixture": "gre31-payer-missing-party.xml",
     "xsd": "PASS",
     "contract_problems": [
-      {
-        "code": "GAP-16",
-        "field": "16/17",
-        "message": "Falta Delivery/Despatch/DespatchParty (remitente)"
-      },
       {
         "code": "GAP-62/63",
         "field": "62/63",
@@ -169,7 +116,6 @@
       }
     ],
     "codes": [
-      "GAP-16",
       "GAP-62/63"
     ],
     "expected": [
@@ -178,7 +124,7 @@
     "matched": true
   },
   {
-    "fixture": "gre31-subcontract-missing-party.xml",
+    "fixture": "gre31-raw-greenter-signed.xml",
     "xsd": "PASS",
     "contract_problems": [
       {
@@ -190,10 +136,68 @@
         "code": "GAP-60/61",
         "field": "60/61",
         "message": "Indicador de subcontratado sin Consignment"
+      },
+      {
+        "code": "GAP-62/63",
+        "field": "62/63",
+        "message": "Indicador de pagador sin OriginatorCustomerParty"
       }
     ],
     "codes": [
       "GAP-16",
+      "GAP-60/61",
+      "GAP-62/63"
+    ],
+    "expected": [
+      "GAP-16",
+      "GAP-60/61",
+      "GAP-62/63"
+    ],
+    "matched": true
+  },
+  {
+    "fixture": "gre31-raw-greenter.xml",
+    "xsd": "FAIL",
+    "contract_problems": [
+      {
+        "code": "GAP-16",
+        "field": "16/17",
+        "message": "Falta Delivery/Despatch/DespatchParty (remitente)"
+      },
+      {
+        "code": "GAP-60/61",
+        "field": "60/61",
+        "message": "Indicador de subcontratado sin Consignment"
+      },
+      {
+        "code": "GAP-62/63",
+        "field": "62/63",
+        "message": "Indicador de pagador sin OriginatorCustomerParty"
+      }
+    ],
+    "codes": [
+      "GAP-16",
+      "GAP-60/61",
+      "GAP-62/63"
+    ],
+    "expected": [
+      "GAP-16",
+      "GAP-60/61",
+      "GAP-62/63"
+    ],
+    "matched": true
+  },
+  {
+    "fixture": "gre31-subcontract-missing-party.xml",
+    "xsd": "PASS",
+    "contract_problems": [
+      {
+        "code": "GAP-60/61",
+        "field": "60/61",
+        "message": "Indicador de subcontratado sin Consignment"
+      }
+    ],
+    "codes": [
       "GAP-60/61"
     ],
     "expected": [

@@ -37,15 +37,19 @@ final class GreDespatchMapperTest extends TestCase
         self::assertSame('P001', $document->getDetails()[0]->getCodigo());
     }
 
-    public function testRejectsTransportista31WithoutReservingAnything(): void
+    public function testAcceptsTransportista31OnlyWhenMandatoryNodesExist(): void
     {
         $payload = $this->payload();
         $payload['document_type'] = '31';
         $payload['series'] = 'V001';
 
         $errors = (new GreDespatchMapper())->validate($payload);
+        $codes = array_column($errors, 'code');
 
-        self::assertSame('GRE_31_NOT_READY', $errors[0]['code']);
+        self::assertNotContains('GRE_31_NOT_READY', $codes);
+        self::assertContains('INVALID_PARTY', $codes);
+        self::assertContains('INVALID_VEHICLE', $codes);
+        self::assertContains('INVALID_DRIVER', $codes);
     }
 
     public function testRejectsIncompleteAndMalformedPayloads(): void
