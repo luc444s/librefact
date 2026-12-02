@@ -202,3 +202,32 @@ structural_constraints:
 - [ ] No unrelated changes
 - [ ] Structural constraints respected
 - [ ] Traceability established
+
+## Actualización 0061 — 2026-12-02
+
+Se reabrió la investigación de `31` con las fuentes oficiales que faltaban en
+esta auditoría:
+
+- XLSX de reglas de validación GRE vigente al 2026-11-06;
+- XSL `ValidaExprRegGreTransportista-2.0.1.xsl`;
+- XSD `UBL-DespatchAdvice-2.1.xsd` y XSD comunes OASIS UBL 2.1;
+- Anexo 123-2022/SUNAT.
+
+Evidencia, hashes y scripts: `docs/gre/evidence/`.
+Matriz contractual: `docs/gre/evidence/gre-031-contract-matrix.md`.
+Auditoría de salida real de Greenter: `docs/gre/gre-031-greenter-audit.md`.
+
+Resultados:
+
+- 278 reglas de transportista extraídas; 63 grupos de campo.
+- El XML 31 maximal generado por Greenter 5.5.0 y firmado valida contra el XSD
+  oficial.
+- `STRUCTURAL_READY`: sí.
+- `CONTRACT_VALIDATED`: no. Falta el remitente obligatorio
+  (`DespatchParty`, campos 16/17) y quedan gaps condicionales en anotación (51),
+  subcontratador (60/61) y pagador del flete (62/63).
+- `BETA_VALIDATED` y `PRODUCTION_VALIDATED`: no.
+
+La conclusión de 0057 sigue siendo válida en lo esencial: `31` no está listo
+para producción. La diferencia es que el bloqueo ya no es por falta de
+documentación, sino por gaps técnicos concretos y verificables.

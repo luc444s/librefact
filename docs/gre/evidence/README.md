@@ -1,0 +1,76 @@
+# Evidencia GRE 31 — fuentes oficiales y reproducción
+
+**Fecha de recolección:** 2026-12-02.
+**Alcance:** GRE Transportista `31` (RS 000123-2022/SUNAT y modificatorias).
+**Estado:** evidencia para la matriz contractual; no certifica producción.
+
+## Fuentes descargadas
+
+| Recurso | Versión / vigencia | URL oficial | SHA-256 |
+|---|---|---|---|
+| Reglas de validación GRE | Publicación 2026-11-06, v1.0 | <https://cpe.sunat.gob.pe/sites/default/files/2026-11/ValidacionesGREv20261106_publicacion_v1.0.xlsx> | `5e1aed6df969afafca284e1cda228d36336ebf1ac31ea84f877f8170f584ec01` |
+| XSL GRE Transportista | 2.0.1, actualizado 2026-10-01 | <https://cpe.sunat.gob.pe/sites/default/files/2026-10/Archivos_XSL.10.zip> | `bcaa31e7195295372e905374f6b4adcd1b40bf4ba05b989132e34c03d484aeb7` (zip) |
+| XSD GRE | 2.1, actualizado 2022-07-13 | <https://cpe.sunat.gob.pe/sites/default/files/inline-files/Archivo%20XSD.zip> | `011225702980d1f8874f7aa0940a0de782aa79dd0cc1931c90f2b8142490bcea` (zip) |
+| Anexo RS 000123-2022/SUNAT | 2022 | <https://www.sunat.gob.pe/legislacion/superin/2022/anexo-123-2022.pdf> | `ea743fa203d413d13223556bb895093025fb5ccbbc7c7c37bb3cff078c4f06dd` |
+
+Los SHA-256 de todos los archivos (incluidos los XSD comunes de OASIS) están en
+[`SHA256SUMS`](./SHA256SUMS).
+
+## Nota sobre XSL 2.1
+
+El portal de GRE (`/node/116`) enlaza `Archivos_XSL.10.zip` (2.0.1). La página
+de guías y manuales enlaza una versión 2.1 actualizada al 17/11/2026:
+
+<https://cpe.sunat.gob.pe/sites/default/files/2026-11/XSL%20Actualizado%20al%2017112026_2.zip>
+
+Ese ZIP respondió `403` (Cloudflare) a la descarga automatizada en este entorno.
+Por eso la evidencia principal usa la versión 2.0.1 enlazada desde la página del
+GRE. Si se obtiene la 2.1, debe añadirse a `sources/sunat/` y actualizar
+`SHA256SUMS` antes de re-ejecutar la matriz.
+
+## Nota sobre el XSD
+
+El ZIP de SUNAT contiene solo `UBL-DespatchAdvice-2.1.xsd`. Ese archivo importa
+los XSD comunes de UBL 2.1 (`../common/`). Para que la validación sea
+reproducible se añadieron los XSD comunes oficiales de OASIS UBL 2.1 en
+[`schema/common/`](./schema/common/). No se modificó el XSD de SUNAT.
+
+## Estructura
+
+```text
+SHA256SUMS
+sources/
+  sunat/                     # XLSX, XSL, XSD y Anexo SUNAT
+schema/
+  maindoc/UBL-DespatchAdvice-2.1.xsd
+  common/*.xsd               # XSD comunes de OASIS UBL 2.1
+fixtures/                    # XML 31 válidos e inválidos
+build_matrix.py              # XLSX -> CSV/JSON
+render_matrix.py             # CSV -> matriz Markdown
+make_fixtures.py             # genera variantes inválidas
+validate_contract.py         # XSD + reglas contractuales falsables
+```
+
+## Reproducción
+
+```bash
+cd docs/gre/evidence
+python3 build_matrix.py sources/sunat/ValidacionesGREv20261106_publicacion_v1.0.xlsx .
+python3 render_matrix.py
+python3 make_fixtures.py
+python3 validate_contract.py
+xmllint --noout --schema schema/maindoc/UBL-DespatchAdvice-2.1.xsd \
+  fixtures/gre31-max-signed.xml
+```
+
+`validate_contract.py` devuelve `0` cuando cada fixture produce los códigos
+esperados. El fixture maximal de Greenter produce `GAP-16` (remitente
+obligatorio ausente), que es precisamente el hallazgo principal.
+
+## Redistribución
+
+Los archivos se conservan localmente para reproducibilidad técnica. Son
+documentos públicos de SUNAT/OASIS; se mantienen sin modificaciones y con su
+fuente y hash. Si la política de distribución del repositorio cambia, los
+binarios pueden reemplazarse por el manifiesto y los scripts de descarga sin
+perder la trazabilidad.

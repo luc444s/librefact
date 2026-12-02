@@ -64,13 +64,18 @@ de 0059, 0061 y 0062 esté preparado. Por eso el orden de trabajo es
 | Corte | Objetivo | Depende de | Estado |
 |---|---|---|---|
 | 0059 | **Dominio + transporte GRE Remitente `09`**: modelo, persistencia, series `T###`/`V###`, reserva atómica de correlativo tras `preflight READY`, OAuth2, envío, ticket, polling `98/99/0`, CDR, conciliación e idempotencia | 0057, 0058 | 📝 |
-| 0061 | GRE Transportista `31` (backend) | XSD/reglas oficiales | 🔒 |
+| 0061 | GRE Transportista `31` (backend) | 0059; evidencia 0061 | 🟠 |
 | 0062 | Baja, contingencia y GRE por evento (backend) | Operación oficial SUNAT | ⏳ |
 | 0060 | **UI GRE + E2E real final**: configuración de series/credenciales, emisión y consulta; prueba E2E real con backend ya preparado | 0059, 0061, 0062 | ⏳ |
 
 > La antigua separación 0059 (dominio) + 0060 (transporte) quedó fusionada en la
 > 0059. La UI se movió al final (0060) porque no se implementa frontend sin
 > backend preparado. Orden de ejecución: `0059 → 0061 → 0062 → 0060`.
+>
+> **0061 reabierta:** evidencia oficial, matriz de 278 reglas y auditoría de
+> Greenter en `docs/gre/evidence/` y `docs/gre/gre-031-greenter-audit.md`.
+> `STRUCTURAL_READY` ✅; `CONTRACT_VALIDATED` ❌ por el remitente obligatorio
+> (campos 16/17) y gaps condicionales 51, 60–61 y 62–63.
 
 Reglas para estos cortes:
 

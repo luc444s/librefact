@@ -66,7 +66,50 @@ cumpla íntegramente las reglas de GRE Transportista.
 - **09 — READY_WITH_GAPS:** hay modelo, builder UBL 2.1 y transporte REST, pero
   faltan XSD/reglas oficiales locales, validaciones condicionales, firma y flujos
   operativos antes de producción.
-- **31 — BLOCKED (no READY):** la capacidad estructural existe, pero no hay
-  evidencia local suficiente de conformidad integral de GRE Transportista.
-  Debe cerrarse la matriz específica de campos/reglas y validarse contra XSD y
-  documentación oficial vigente antes de implementar producción.
+- **31 — BLOCKED (no READY):** la capacidad estructural existe y ya fue
+  validada contra el XSD oficial, pero la matriz contractual vigente muestra
+  gaps concretos en campos obligatorios/condicionales. Ya no está bloqueada por
+  falta de documentación, sino por implementación pendiente (ver actualización
+  0061).
+
+## Actualización 0061 — 2026-12-02
+
+Se localizaron, descargaron y conservaron las fuentes oficiales que faltaban en
+la auditoría 0057:
+
+- XLSX de reglas GRE vigente al 2026-11-06;
+- XSL de GRE Transportista 2.0.1;
+- XSD UBL-DespatchAdvice 2.1 y XSD comunes OASIS UBL 2.1;
+- Anexo 123-2022/SUNAT.
+
+Evidencia y hashes: [`docs/gre/evidence/`](./evidence/README.md).
+Matriz de 31: [`docs/gre/evidence/gre-031-contract-matrix.md`](./evidence/gre-031-contract-matrix.md).
+Auditoría Greenter: [`docs/gre/gre-031-greenter-audit.md`](./gre-031-greenter-audit.md).
+
+Resultados reproducibles:
+
+- 278 reglas extraídas del XLSX de transportista (63 grupos de campo).
+- Un XML 31 maximal generado por Greenter 5.5.0 y firmado **valida contra el
+  XSD oficial**.
+- Greenter emite correctamente la mayor parte del contrato, incluidos vehículos,
+  conductores, direcciones, georreferencia, GTIN, partida arancelaria e
+  indicadores.
+- Gap obligatorio: no emite `cac:Shipment/cac:Delivery/cac:Despatch/cac:DespatchParty`
+  (remitente, campos 16/17).
+- Gaps condicionales: anotación con `DespatchLine/ID=0` (51), subcontratador
+  (`Consignment`, 60/61) y pagador del flete (`OriginatorCustomerParty`, 62/63).
+- El campo 59 (`TransportEvent`) no aplica a GRE 31 normal; solo a GRE por evento.
+
+Estados explícitos:
+
+| Nivel | Estado |
+|---|---|
+| `STRUCTURAL_READY` | ✅ sí |
+| `CONTRACT_VALIDATED` | ❌ no: falta remitente obligatorio y escenarios condicionales |
+| `BETA_VALIDATED` | ❌ no |
+| `PRODUCTION_VALIDATED` | ❌ no |
+
+**Dictamen actualizado:** `31` permanece bloqueada para producción, pero el
+bloqueo ya no es documental. El siguiente paso es cerrar los gaps identificados
+con extensiones mínimas sobre la arquitectura actual y volver a validar contra
+XSD, reglas locales y SUNAT beta.
