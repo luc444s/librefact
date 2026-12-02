@@ -5,15 +5,15 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-DocumentType = Literal["FACTURA", "BOLETA", "NOTA_VENTA"]
+DocumentType = Literal["FACTURA", "BOLETA", "NOTA_VENTA", "NOTA_CREDITO", "NOTA_DEBITO"]
 
 
 def _validate_series(document_type: str, series: str) -> str:
     value = series.strip().upper()
-    prefixes = {"FACTURA": "F", "BOLETA": "B", "NOTA_VENTA": "N"}
-    prefix = prefixes[document_type]
-    if len(value) != 4 or not value.startswith(prefix) or not value[1:].isdigit():
-        raise ValueError(f"{document_type} series must match {prefix}###")
+    prefixes = {"FACTURA": ("F",), "BOLETA": ("B",), "NOTA_VENTA": ("N",), "NOTA_CREDITO": ("F", "B"), "NOTA_DEBITO": ("F",)}
+    allowed = prefixes[document_type]
+    if len(value) != 4 or not value.startswith(allowed) or not value[1:].isdigit():
+        raise ValueError(f"{document_type} series must match {' or '.join(prefix + '###' for prefix in allowed)}")
     return value
 
 

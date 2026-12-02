@@ -1,4 +1,4 @@
-export type DocumentType = "FACTURA" | "BOLETA" | "NOTA_VENTA";
+export type DocumentType = "FACTURA" | "BOLETA" | "NOTA_VENTA" | "NOTA_CREDITO" | "NOTA_DEBITO";
 
 export type DocumentSeries = {
   id: string;

@@ -112,8 +112,8 @@ final class EmitDocumentPayloadValidator
             return null;
         }
 
-        if (!in_array($document['type'], ['invoice', 'boleta'], true)) {
-            $this->addError($errors, 'document.type', 'document.type must equal invoice or boleta');
+        if (!in_array($document['type'], ['invoice', 'boleta', 'credit_note', 'debit_note'], true)) {
+            $this->addError($errors, 'document.type', 'document.type must equal invoice, boleta, credit_note or debit_note');
 
             return null;
         }
@@ -126,7 +126,7 @@ final class EmitDocumentPayloadValidator
      */
     private function validateSerie(string $documentType, string $serie, array &$errors): void
     {
-        $pattern = $documentType === 'boleta' ? '/^B\d{3}$/' : '/^F\d{3}$/';
+        $pattern = $documentType === 'boleta' ? '/^B\d{3}$/' : (in_array($documentType, ['credit_note', 'debit_note'], true) ? '/^[A-Z0-9]{1,4}$/' : '/^F\d{3}$/');
         if (preg_match($pattern, $serie) !== 1) {
             $this->addError($errors, 'document.serie', 'document.serie has invalid format for ' . $documentType);
         }
@@ -283,7 +283,10 @@ final class EmitDocumentPayloadValidator
 
         $this->requiredNumber($totals, 'totals.taxable', 0.0, true, $errors);
         $this->requiredNumber($totals, 'totals.igv', 0.0, true, $errors);
-        $this->requiredNumber($totals, 'totals.total', 0.0, false, $errors);
+        // Catálogo 09 codes 03 (descriptive) and 13 (payment terms) carry a
+        // zero monetary total by contract.
+        $allowZeroTotal = (($payload['document']['type'] ?? '') === 'credit_note');
+        $this->requiredNumber($totals, 'totals.total', 0.0, $allowZeroTotal, $errors);
 
         if (
             $this->isNumber($totals['taxable'] ?? null)

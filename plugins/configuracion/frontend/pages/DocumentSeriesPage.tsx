@@ -33,6 +33,8 @@ const DEFAULT_SERIES: Record<DocumentType, string> = {
   FACTURA: "F001",
   BOLETA: "B001",
   NOTA_VENTA: "N001",
+  NOTA_CREDITO: "F001",
+  NOTA_DEBITO: "F001",
 };
 
 export function DocumentSeriesPage({ embedded = false }: { embedded?: boolean }) {
@@ -138,7 +140,7 @@ export function DocumentSeriesPage({ embedded = false }: { embedded?: boolean })
         <div>
           {!embedded ? <p className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Configuración / Facturación</p> : null}
           <h1 className={embedded ? "text-lg font-semibold text-foreground" : "text-2xl font-semibold text-foreground"}>Series y correlativos</h1>
-          <p className="text-sm text-muted-foreground">Configura FACTURA, BOLETA y NOTA DE VENTA sin reservar numeración fiscal.</p>
+          <p className="text-sm text-muted-foreground">Configura FACTURA, BOLETA, NOTA DE CRÉDITO y NOTA DE VENTA.</p>
         </div>
         <Button type="button" onClick={startCreate}>Nueva serie</Button>
       </div>
@@ -217,6 +219,8 @@ export function DocumentSeriesPage({ embedded = false }: { embedded?: boolean })
                   { value: "FACTURA", label: "Factura" },
                   { value: "BOLETA", label: "Boleta" },
                   { value: "NOTA_VENTA", label: "Nota de venta" },
+                  { value: "NOTA_CREDITO", label: "Nota de crédito (07)" },
+                  { value: "NOTA_DEBITO", label: "Nota de débito (08)" },
                 ]}
               />
               <Input
