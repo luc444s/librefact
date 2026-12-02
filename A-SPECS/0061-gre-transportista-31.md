@@ -352,7 +352,7 @@ structural_constraints:
 - Requirement: GRE-001 — habilitar GRE Transportista `31` con contrato validado y evidencia beta
 - owner: OpenCode main thread
 - approver: Lucas
-- Commit: pendiente
+- Commit: `426a489`
 - Deployment: SUNAT beta únicamente; requiere preflight READY, serie `V###` y
   credenciales GRE
 
