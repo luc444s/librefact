@@ -65,7 +65,7 @@ de 0059, 0061 y 0062 esté preparado. Por eso el orden de trabajo es
 |---|---|---|---|
 | 0059 | **Dominio + transporte GRE Remitente `09`**: modelo, persistencia, series `T###`/`V###`, reserva atómica de correlativo tras `preflight READY`, OAuth2, envío, ticket, polling `98/99/0`, CDR, conciliación e idempotencia | 0057, 0058 | ✅ |
 | 0061 | GRE Transportista `31` (backend) | 0059; evidencia 0061 | ✅ |
-| 0062 | **E2E GRE 31 con aceptación SFS 2.6 headless** | 0059, 0061 | 🟡 |
+| 0062 | **E2E GRE 31 con aceptación SFS 2.6 headless** | 0059, 0061 | ✅ `e325724` |
 | 0060 | **UI GRE + E2E real final**: configuración de series/credenciales, emisión y consulta; prueba E2E real con backend ya preparado | 0059, 0061, 0062 | ⏳ |
 
 > La antigua separación 0059 (dominio) + 0060 (transporte) quedó fusionada en la

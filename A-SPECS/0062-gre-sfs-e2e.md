@@ -123,7 +123,7 @@ structural_constraints:
 - Requirement: E2E 0062 completo con SFS 2.6 aceptando GRE 31.
 - owner: agente implementador
 - approver: usuario humano solicitante
-- Commit: pendiente
+- Commit: `e325724`
 - Deployment: evidencia local headless; sin producción
 
 ## Definition of Done
