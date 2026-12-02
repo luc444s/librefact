@@ -117,7 +117,7 @@ normal. Su ausencia en Greenter es correcta para este corte.
 |---|---|---|
 | `STRUCTURAL_READY` | ✅ | Builder 0061: XML 31 firmado valida contra el XSD oficial. |
 | `CONTRACT_VALIDATED` | ✅ | Remitente, anotación, subcontratador, pagador y reglas locales verificadas. |
-| `SFS_VALIDATED` | ⚠️ | El SFS 2.6 es una app Java interactiva; no se ejecutó un validador offline headless. |
+| `SFS_VALIDATED` | ✅ | SFS 2.6 headless: positivo `20123456789-31-V001-217072` en `02`; negativo `20123456789-31-V001-217073` en `06` con código esperado `1051`. |
 | `SANDBOX_VALIDATED` | ✅ | Guías 31 y 09 aceptadas por Nubefact con ticket y CDR `0`. |
 | `SUNAT_BETA_VALIDATED` | `NOT_APPLICABLE` | SUNAT no ofrece beta REST para la nueva GRE. |
 | `PRODUCTION_VALIDATED` | ❌ | Requiere una operación comercial/traslado real autorizado. |

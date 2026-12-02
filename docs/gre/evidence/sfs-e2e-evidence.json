@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "sfs_version": "2.6",
+  "endpoint": "http://127.0.0.1:9000/soap/TransferirArchivoSoap",
+  "production_traffic": false,
+  "jar_sha256": "a05a1e68f26e3ac02afff9f7de70302581bf51ca805cc71b7608b79257341e5b",
+  "cases": [
+    {
+      "case": "positive",
+      "identity": "20123456789-31-V001-217072",
+      "started_at": "2026-12-02T22:13:45.871834+00:00",
+      "finished_at": "2026-12-02T22:13:46.835683+00:00",
+      "input_xml_sha256": "d62c276f88a742465d1355fdcbd62262f829cebbd93cdf4386c3a9184d8cd488",
+      "input_zip_sha256": "e0c1886cdd9a7c536e409190383085857b7fc7cedc39bc17b4d36e382d5bfb6d",
+      "expected": "02",
+      "status": "02",
+      "message": "-",
+      "artifact": "20123456789-31-V001-217072"
+    },
+    {
+      "case": "negative",
+      "identity": "20123456789-31-V001-217073",
+      "started_at": "2026-12-02T22:13:46.838344+00:00",
+      "finished_at": "2026-12-02T22:13:47.562782+00:00",
+      "input_xml_sha256": "473c7f66717804bc0e8dcd78946ada87dbd567e072301b2eaf8c41017c332a17",
+      "input_zip_sha256": "5bf37fbb3f9a6c7f12197606724383bd0af076de4b1a8cd6416d12d6ca0eb254",
+      "expected": "06",
+      "status": "06",
+      "message": "Error al validar XML: 1051 - DespatchAdviceTypeCode - El valor del tipo de guía es inválido. Detalle:  error: INFO: errorCode 1051 (nodo: \"DespatchAdvice/cbc:DespatchAdviceTypeCode\" valor: \"99\")",
+      "artifact": "20123456789-31-V001-217073"
+    }
+  ]
+}

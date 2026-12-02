@@ -409,7 +409,7 @@ structural_constraints:
 - [x] `CONTRACT_VALIDATED`: `validate_contract.py` pasa sin GAP-16/51/60-63
 - [x] `SANDBOX_VALIDATED`: guías 31 y 09 aceptadas por Nubefact con CDR `0`
 - [x] `SUNAT_BETA_VALIDATED`: `NOT_APPLICABLE`
-- [ ] `SFS_VALIDATED`: validador offline SFS no ejecutado headless
+- [x] `SFS_VALIDATED`: SFS 2.6 aceptó el positivo en `02` y rechazó el negativo en `06` con código `1051`; evidencia 0062
 - [x] `READY_FOR_PRODUCTION_VALIDATION`: listo sin emitir ficticios en producción
 - [x] Matriz de trazabilidad de las 278 reglas generada y revisada
 - [x] XSL 2.1 documentado como no disponible y decisión de producción explícita

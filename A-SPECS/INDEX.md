@@ -65,21 +65,23 @@ de 0059, 0061 y 0062 esté preparado. Por eso el orden de trabajo es
 |---|---|---|---|
 | 0059 | **Dominio + transporte GRE Remitente `09`**: modelo, persistencia, series `T###`/`V###`, reserva atómica de correlativo tras `preflight READY`, OAuth2, envío, ticket, polling `98/99/0`, CDR, conciliación e idempotencia | 0057, 0058 | ✅ |
 | 0061 | GRE Transportista `31` (backend) | 0059; evidencia 0061 | ✅ |
-| 0062 | Baja, contingencia y GRE por evento (backend) | Operación oficial SUNAT | ⏳ |
+| 0062 | **E2E GRE 31 con aceptación SFS 2.6 headless** | 0059, 0061 | 🟡 |
 | 0060 | **UI GRE + E2E real final**: configuración de series/credenciales, emisión y consulta; prueba E2E real con backend ya preparado | 0059, 0061, 0062 | ⏳ |
 
 > La antigua separación 0059 (dominio) + 0060 (transporte) quedó fusionada en la
 > 0059. La UI se movió al final (0060) porque no se implementa frontend sin
-> backend preparado. Orden de ejecución: `0059 → 0061 → 0062 → 0060`.
+> backend preparado. Por decisión del approver, 0062 cierra primero la evidencia
+> SFS E2E de GRE 31; baja, contingencia y GRE por evento vuelven al backlog sin
+> número asignado. Orden de ejecución: `0059 → 0061 → 0062 → 0060`.
 >
 > **0061 reabierta, implementada y validada en sandbox:** evidencia oficial,
 > matriz de 278 reglas y auditoría de Greenter en `docs/gre/evidence/` y
 > `docs/gre/gre-031-greenter-audit.md`. A.SPEC en
 > `A-SPECS/0061-gre-transportista-31.md`. `STRUCTURAL_READY` ✅,
 > `CONTRACT_VALIDATED` ✅, `SANDBOX_VALIDATED` ✅ (09 y 31 con CDR `0` en
-> Nubefact). `SUNAT_BETA_VALIDATED` es `NOT_APPLICABLE`; quedan `SFS_VALIDATED`
-> (validador offline no ejecutado headless) y `PRODUCTION_VALIDATED` (operación
-> real autorizada). Producción deshabilitada.
+> Nubefact). `SUNAT_BETA_VALIDATED` es `NOT_APPLICABLE`; `SFS_VALIDATED` ✅
+> (positivo `02`, negativo `06`/`1051`, evidencia 0062). Solo queda
+> `PRODUCTION_VALIDATED` (operación real autorizada). Producción deshabilitada.
 
 Reglas para estos cortes:
 

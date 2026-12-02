@@ -128,8 +128,23 @@ sandbox a producción.
 ## Validador offline SFS
 
 El Facturador SUNAT SFS 2.6 está disponible en
-`https://www2.sunat.gob.pe/facturador/SFS_v-2.6.zip` (JAR Java, ~90 MB). En este
-entorno se descargó e inspeccionó, pero no se ejecutó un flujo headless de
-validación: la aplicación arranca como servidor/GUI (`java -jar
-facturadorApp-2.6.jar server prod.yaml`). Por eso `SFS_VALIDATED` queda como
-pendiente explícito y no se declara como cumplido.
+`https://www2.sunat.gob.pe/facturador/SFS_v-2.6.zip`. El runner headless de 0062
+usa su SOAP para importar XML previo a firma con identidad única y consulta la
+bandeja hasta un estado terminal:
+
+```bash
+python3 docs/gre/evidence/run_sfs_e2e.py --sfs-dir /tmp/opencode/sfs
+python3 docs/gre/evidence/verify_sfs_evidence.py
+```
+
+La ejecución verificada del 2026-12-02 cerró el criterio. El positivo
+`20123456789-31-V001-217072` alcanzó `02` sin observación (XML SHA-256
+`d62c276f88a742465d1355fdcbd62262f829cebbd93cdf4386c3a9184d8cd488`, ZIP
+`e0c1886cdd9a7c536e409190383085857b7fc7cedc39bc17b4d36e382d5bfb6d`). El
+negativo `20123456789-31-V001-217073` alcanzó `06` con la regla esperada `1051`
+por `DespatchAdviceTypeCode=99` (XML SHA-256
+`473c7f66717804bc0e8dcd78946ada87dbd567e072301b2eaf8c41017c332a17`, ZIP
+`5bf37fbb3f9a6c7f12197606724383bd0af076de4b1a8cd6416d12d6ca0eb254`).
+El detalle sanitizado, timestamps y hash del SFS están en
+`sfs-e2e-evidence.json`. No hubo tráfico de producción. `SFS_VALIDATED` queda
+cerrado; las filas antiguas `V001-1` y `V001-2` no forman parte de la aceptación.

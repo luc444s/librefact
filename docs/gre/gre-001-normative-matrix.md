@@ -106,7 +106,7 @@ Estados explícitos:
 |---|---|
 | `STRUCTURAL_READY` | ✅ sí |
 | `CONTRACT_VALIDATED` | ✅ sí |
-| `SFS_VALIDATED` | ⚠️ SFS 2.6 no ejecutado headless |
+| `SFS_VALIDATED` | ✅ SFS 2.6 headless: positivo `02`; negativo `06` con código esperado `1051` |
 | `SANDBOX_VALIDATED` | ✅ sí: 09 y 31 aceptadas por Nubefact con CDR `0` |
 | `SUNAT_BETA_VALIDATED` | `NOT_APPLICABLE`: SUNAT no ofrece beta REST para GRE |
 | `PRODUCTION_VALIDATED` | ❌ no |
