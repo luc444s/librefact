@@ -177,3 +177,7 @@ class ArtifactRead(BaseModel):
     filename: str
     mime_type: str
     content_base64: str
+
+
+class GreConfigRead(BaseModel):
+    environment: str

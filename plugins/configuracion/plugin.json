@@ -10,7 +10,9 @@
     "configuracion.document_series.read",
     "configuracion.document_series.manage",
     "configuracion.certificate.read",
-    "configuracion.certificate.manage"
+    "configuracion.certificate.manage",
+    "configuracion.gre_credentials.read",
+    "configuracion.gre_credentials.manage"
   ],
   "events": [],
   "description": "Configuración fiscal de series, correlativos y certificado SUNAT"

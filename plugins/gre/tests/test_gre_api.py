@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
+from plugins.gre.backend.config import configured_environment
 from plugins.gre.backend.router import router
 from plugins.gre.backend.schemas import DespatchCreate, DespatchRead, SeriesRead
 from plugins.gre.tests.helpers import despatch_request
@@ -50,6 +51,17 @@ def test_routes_expose_the_documented_surface_with_permissions():
     assert by_path[("/gre/despatches/{document_id}/artifacts/{kind}", ("GET",))] == {
         "gre.despatch.read"
     }
+    assert by_path[("/gre/config", ("GET",))] == {"gre.series.read"}
+
+
+def test_config_environment_comes_from_deployment_env(monkeypatch):
+    monkeypatch.setenv("LIBREFACT_GRE_ENVIRONMENT", "production")
+    assert configured_environment() == "PRODUCTION"
+
+
+def test_config_environment_rejects_unknown_values(monkeypatch):
+    monkeypatch.setenv("LIBREFACT_GRE_ENVIRONMENT", "invented")
+    assert configured_environment() == "BETA"
 
 
 def test_request_never_accepts_an_arbitrary_issuer_ruc():

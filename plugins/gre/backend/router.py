@@ -10,6 +10,7 @@ from systutor.kernel.auth.dependencies import (
     require_permission,
 )
 
+from plugins.gre.backend.config import configured_environment
 from plugins.gre.backend.errors import (
     GreConflict,
     GreNotFound,
@@ -20,6 +21,7 @@ from plugins.gre.backend.schemas import (
     ArtifactRead,
     DespatchCreate,
     DespatchRead,
+    GreConfigRead,
     SeriesCreate,
     SeriesRead,
 )
@@ -30,6 +32,12 @@ READ_SERIES = Depends(require_permission("gre.series.read"))
 MANAGE_SERIES = Depends(require_permission("gre.series.manage"))
 READ_DESPATCH = Depends(require_permission("gre.despatch.read"))
 MANAGE_DESPATCH = Depends(require_permission("gre.despatch.manage"))
+
+
+@router.get("/config", response_model=GreConfigRead, dependencies=[READ_SERIES])
+def get_config() -> GreConfigRead:
+    """Expose the deployment-fixed GRE environment as read-only."""
+    return GreConfigRead(environment=configured_environment())
 
 
 def _http_error(exc: Exception, *, rollback: bool = False) -> HTTPException:
