@@ -2,32 +2,32 @@
     "environment": "NUBEFACT_SANDBOX",
     "auth_url": "https://gre-test.nubefact.com/v1",
     "cpe_url": "https://gre-test.nubefact.com/v1",
-    "captured_at": "2026-12-02T21:39:37+00:00",
+    "captured_at": "2026-12-03T18:47:52+00:00",
     "documents": [
         {
             "document_type": "31",
-            "identity": "31 V001-30551561",
-            "ticket": "test-317af21e-3457-4385-b252-6e51975848ec",
-            "xml_hash": "3e961f23a7a9693d5c48c9b0f83b4aec654515699755d55cfaaf5f7999a36b07",
-            "zip_hash": "454a84d40c380fb5327cfbd020cfca9f89e6172a4a4e71bb4108e132fb9c2764",
+            "identity": "31 V001-14975359",
+            "ticket": "test-1ae11ecf-03ae-40f1-bbd6-d9248510d42e",
+            "xml_hash": "54e758dc9e9161da232d2f6ae075040bee0f94a62f4ee62ddbd9dcea67d7277c",
+            "zip_hash": "5b5cdef076752a690e32f86dfc34ccced3e23cf314b7c714e9529415bb5765e6",
             "transport_status": "DELIVERED",
             "tax_status": "ACCEPTED_WITH_OBSERVATIONS",
             "cdr_code": "0",
-            "cdr_hash": "5e8aac5e66345d1de56faa17dfdbb7b644e2c25ef65fdf4d0be6f11079f55167",
+            "cdr_hash": "159aa041ac91d39f7a032da7a47f4c70062a8422fa71ee1f0ba9f6a716d73ab5",
             "observations": [
                 "CDR de prueba"
             ]
         },
         {
             "document_type": "09",
-            "identity": "09 T001-50703469",
-            "ticket": "test-ab8fafed-659f-4817-80ea-e2b55801177a",
-            "xml_hash": "6688e35aa941390ed4d5d5e9610cb855213a0e7461e5213311e8cf0c8f4151a7",
-            "zip_hash": "2e9650fdf8389062b3d53cbe95bf614fb958a5532c8bbe7a1c1200789a3c4fdf",
+            "identity": "09 T001-16791090",
+            "ticket": "test-11632d5d-b845-4ef0-8c82-b2682827c9f1",
+            "xml_hash": "ef9c4e178ccd9410ac9c2688162f95683e24cbba2b743df006d6be5e4704bcbc",
+            "zip_hash": "8121f233f2d28df185a44861a01a1ce69895dd9c4fc5e9c5e8c0a43705985445",
             "transport_status": "DELIVERED",
             "tax_status": "ACCEPTED_WITH_OBSERVATIONS",
             "cdr_code": "0",
-            "cdr_hash": "820b7d0a297b989c6b7917ef7e6dbb40235d0315fde0534f1bf5178e28b32bde",
+            "cdr_hash": "3b5bb195e83b45473d0d123ba90cbeb139d80657d49e65d37a7e25b4c7ac3e30",
             "observations": [
                 "CDR de prueba"
             ]
