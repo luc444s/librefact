@@ -72,6 +72,10 @@ final class EmitDocumentEndpoint
             return $this->handleSign($payload);
         }
 
+        if ($path === '/documents/send-signed') {
+            return $this->handleSendSigned($payload);
+        }
+
         if ($path === '/documents/status') {
             return $this->handleStatus($payload);
         }
@@ -180,6 +184,83 @@ final class EmitDocumentEndpoint
                 'errors' => [],
             ],
         ];
+    }
+
+    /** @param array<string, mixed> $payload */
+    private function handleSendSigned(array $payload): array
+    {
+        $errors = (new EmitDocumentPayloadValidator())->validate($payload);
+        if ($errors !== []) {
+            return ['status_code' => 400, 'body' => ['success' => false, 'status' => 'invalid_request', 'provider' => 'PE_SUNAT_GREENTER', 'errors' => $errors]];
+        }
+        $encoded = $payload['xml_base64'] ?? null;
+        $claimedHash = strtolower((string) ($payload['xml_signed_hash'] ?? ''));
+        $xml = is_string($encoded) ? base64_decode($encoded, true) : false;
+        if ($xml === false || $xml === '' || !hash_equals(hash('sha256', $xml), $claimedHash)) {
+            return $this->invalidSignedXml('XML_HASH_INVALID', 'El hash SHA-256 no coincide con los bytes recibidos.');
+        }
+        try {
+            $this->validateSignedXml($xml, $payload);
+        } catch (\Throwable $e) {
+            return $this->invalidSignedXml('XML_SIGNATURE_OR_IDENTITY_INVALID', $e->getMessage());
+        }
+        $envError = $this->betaEnvironmentError();
+        if ($envError !== null) {
+            return $envError;
+        }
+        $document = $payload['document'];
+        $ruc = (string) $payload['issuer']['ruc'];
+        try {
+            $material = $this->resolveSigningMaterial($ruc);
+            $credentials = new SunatSubmissionCredentials($ruc, $material['sol_user'], $material['sol_password']);
+            $result = $this->sender()->sendSignedInvoice($this->submissionFilename($payload, $document), $xml, $credentials);
+        } catch (\Throwable $e) {
+            return ['status_code' => 500, 'body' => ['success' => false, 'status' => 'error', 'provider' => 'PE_SUNAT_GREENTER', 'document' => $this->documentIdentity($document), 'errors' => [['code' => 'SEND_ERROR', 'message' => $e->getMessage()]]]];
+        }
+        $responseErrors = $result->errorCode() === null ? [] : [['code' => $result->errorCode(), 'message' => $result->errorMessage() ?? '']];
+        return ['status_code' => 200, 'body' => [
+            'success' => $result->success(), 'status' => $result->success() ? 'accepted' : 'rejected',
+            'provider' => 'PE_SUNAT_GREENTER', 'document' => $this->documentIdentity($document),
+            'xml_filename' => $this->xmlFilename($payload, $document), 'xml_signed_hash' => $claimedHash,
+            'cdr_zip_base64' => $result->cdrZip() !== null ? base64_encode($result->cdrZip()) : null,
+            'cdr_code' => $result->cdrCode(), 'cdr_description' => $result->cdrDescription(), 'cdr_notes' => $result->cdrNotes(),
+            'sunat_code' => $result->errorCode(), 'sunat_description' => $result->errorMessage(), 'errors' => $responseErrors,
+        ]];
+    }
+
+    /** @param array<string, mixed> $payload */
+    private function validateSignedXml(string $xml, array $payload): void
+    {
+        $dom = new \DOMDocument();
+        $previous = libxml_use_internal_errors(true);
+        $loaded = $dom->loadXML($xml, LIBXML_NONET);
+        libxml_use_internal_errors($previous);
+        if (!$loaded) {
+            throw new \RuntimeException('XML firmado malformado.');
+        }
+        $xpath = new \DOMXPath($dom);
+        $xpath->registerNamespace('ds', 'http://www.w3.org/2000/09/xmldsig#');
+        $signature = $xpath->query('//ds:Signature')->item(0);
+        if (!$signature instanceof \DOMElement || !(new \Greenter\XMLSecLibs\Sunat\SignedXml())->verifyXml($xml)) {
+            throw new \RuntimeException('Firma criptográfica inválida.');
+        }
+        $document = $payload['document'];
+        $expectedId = (string) $document['serie'] . '-' . (string) $document['number'];
+        $id = $xpath->evaluate('string(/*[local-name()="Invoice"]/*[local-name()="ID"])');
+        $type = $xpath->evaluate('string(/*[local-name()="Invoice"]/*[local-name()="InvoiceTypeCode"])');
+        $issuer = $xpath->evaluate('string(//*[local-name()="AccountingSupplierParty"]//*[local-name()="PartyIdentification"]/*[local-name()="ID"][1])');
+        if ($issuer === '') {
+            $issuer = $xpath->evaluate('string(//*[local-name()="AccountingSupplierParty"]//*[local-name()="CompanyID"][1])');
+        }
+        if ($id !== $expectedId || $type !== $this->documentTypeCode((string) $document['type']) || $issuer !== (string) $payload['issuer']['ruc']) {
+            throw new \RuntimeException('Identidad fiscal del XML no coincide con el payload.');
+        }
+    }
+
+    /** @return array{status_code:int, body:array<string,mixed>} */
+    private function invalidSignedXml(string $code, string $message): array
+    {
+        return ['status_code' => 400, 'body' => ['success' => false, 'status' => 'invalid_request', 'provider' => 'PE_SUNAT_GREENTER', 'errors' => [['code' => $code, 'message' => $message]]]];
     }
 
     /**

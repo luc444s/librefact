@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import os
+import re
+from datetime import UTC, datetime, timedelta
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -9,6 +13,64 @@ from plugins.gre.backend.models import GreDocument
 from plugins.ventas.facturacion.backend.models import FiscalEmission
 
 GRE_PENDING_TAX_STATUSES = ("PENDING", "UNKNOWN")
+STALE_PREPARED_SECONDS_ENV = "LIBREFACT_STALE_PREPARED_SECONDS"
+DEFAULT_STALE_PREPARED_SECONDS = 300
+
+
+def _stale_prepared_seconds() -> int:
+    try:
+        value = int(os.getenv(STALE_PREPARED_SECONDS_ENV, str(DEFAULT_STALE_PREPARED_SECONDS)))
+    except ValueError:
+        return DEFAULT_STALE_PREPARED_SECONDS
+    return max(value, 1)
+
+
+def _valid_prepared_artifact(emission: FiscalEmission) -> bool:
+    return bool(
+        isinstance(emission.xml_path, str)
+        and emission.xml_path.strip()
+        and isinstance(emission.xml_signed_hash, str)
+        and re.fullmatch(r"[0-9a-fA-F]{64}", emission.xml_signed_hash)
+        and isinstance(emission.xml_saved_at, datetime)
+    )
+
+
+def recover_stale_prepared_emissions(
+    db: Session, *, limit: int = 100, now: datetime | None = None
+) -> int:
+    """Atomically mark abandoned prepared sends uncertain and enqueue consultation.
+
+    Row locks serialize competing sweepers. The caller commits the status change
+    and reconciliation job in one transaction. This path never invokes any
+    emission or transport operation.
+    """
+    if limit < 1:
+        return 0
+    current = now or datetime.now(UTC)
+    cutoff = current - timedelta(seconds=_stale_prepared_seconds())
+    statement = (
+        select(FiscalEmission)
+        .where(
+            FiscalEmission.status == "SENDING",
+            FiscalEmission.document_type.in_(("FACTURA", "BOLETA")),
+            FiscalEmission.xml_path.is_not(None),
+            FiscalEmission.xml_signed_hash.is_not(None),
+            FiscalEmission.xml_saved_at.is_not(None),
+            FiscalEmission.xml_saved_at <= cutoff,
+        )
+        .order_by(FiscalEmission.xml_saved_at, FiscalEmission.updated_at)
+        .limit(limit)
+        .with_for_update(skip_locked=True)
+    )
+    recovered = 0
+    for emission in db.scalars(statement):
+        if not _valid_prepared_artifact(emission) or emission.xml_saved_at > cutoff:
+            continue
+        emission.status = "UNKNOWN"
+        queue.enqueue_emission_reconciliation(db, emission)
+        recovered += 1
+    db.flush()
+    return recovered
 
 
 def enqueue_pending_gre_jobs(db: Session, *, limit: int = 100) -> int:
@@ -48,7 +110,11 @@ def enqueue_pending_gre_jobs(db: Session, *, limit: int = 100) -> int:
 
 def enqueue_missing_jobs(db: Session, *, limit: int = 100) -> int:
     """Repair both GRE and uncertain invoice/receipt jobs."""
-    count = enqueue_pending_gre_jobs(db, limit=limit)
+    count = recover_stale_prepared_emissions(db, limit=limit)
+    remaining = max(limit - count, 0)
+    if not remaining:
+        return count
+    count += enqueue_pending_gre_jobs(db, limit=remaining)
     remaining = max(limit - count, 0)
     if not remaining:
         return count
