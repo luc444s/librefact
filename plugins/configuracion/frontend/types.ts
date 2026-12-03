@@ -50,3 +50,25 @@ export type CertificateImportPayload = {
   sol_user: string;
   sol_password: string;
 };
+
+export type GreCredentialEnvironment = "BETA" | "PRODUCTION";
+
+export type GreCredentialMetadata = {
+  environment: string;
+  ruc: string;
+  configured: boolean;
+  updated_at: string | null;
+};
+
+export type GreCredentialWritePayload = {
+  client_id: string;
+  client_secret: string;
+};
+
+export type GreCredentialVerification = {
+  status: "READY" | "NOT_READY";
+  code: string;
+  environment: string;
+  ruc: string;
+  expires_at?: string | null;
+};

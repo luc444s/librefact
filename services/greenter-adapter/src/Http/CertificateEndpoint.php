@@ -7,6 +7,7 @@ namespace Librefact\GreenterAdapter\Http;
 use Librefact\GreenterAdapter\Certificate\CertificateException;
 use Librefact\GreenterAdapter\Certificate\CertificateImporter;
 use Librefact\GreenterAdapter\Certificate\CertificateStore;
+use Librefact\GreenterAdapter\GreAuth\GreTokenProvider;
 
 final class CertificateEndpoint
 {
@@ -16,10 +17,17 @@ final class CertificateEndpoint
     /** @var CertificateStore */
     private $store;
 
-    public function __construct(?CertificateImporter $importer = null, ?CertificateStore $store = null)
-    {
+    /** @var object|null */
+    private $tokenProvider;
+
+    public function __construct(
+        ?CertificateImporter $importer = null,
+        ?CertificateStore $store = null,
+        ?object $tokenProvider = null
+    ) {
         $this->importer = $importer ?? new CertificateImporter();
         $this->store = $store ?? new CertificateStore(null, $this->importer);
+        $this->tokenProvider = $tokenProvider;
     }
 
     /**
@@ -99,6 +107,8 @@ final class CertificateEndpoint
         $metadata['sol_user'] = (string) $payload['sol_user'];
         $metadata['uploaded_at'] = gmdate('c');
 
+        $this->invalidateTokens($ruc);
+
         return [
             'status_code' => 200,
             'body' => $metadata,
@@ -139,10 +149,26 @@ final class CertificateEndpoint
             return $this->validationError($exception->errorCode(), $exception->getMessage());
         }
 
+        $this->invalidateTokens($ruc);
+
         return [
             'status_code' => 204,
             'body' => null,
         ];
+    }
+
+    private function invalidateTokens(string $ruc): void
+    {
+        try {
+            if ($this->tokenProvider === null) {
+                $this->tokenProvider = new GreTokenProvider();
+            }
+            if (method_exists($this->tokenProvider, 'invalidateRucEverywhere')) {
+                $this->tokenProvider->invalidateRucEverywhere($ruc);
+            }
+        } catch (\Throwable $exception) {
+            // The token cache is disposable; certificate operations must not fail because of it.
+        }
     }
 
     /**

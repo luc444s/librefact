@@ -6,14 +6,22 @@ import httpx
 
 from plugins.gre.backend.errors import GreAdapterError, GreAdapterTimeout
 
+TENANT_HEADER = "X-Librefact-Tenant"
+
 
 def _url() -> str:
     return os.getenv("LIBREFACT_ADAPTER_URL", "http://localhost:8099").rstrip("/")
 
 
-def _post(path: str, payload: dict, *, timeout: float = 90.0) -> dict:
+def _headers(tenant_id: str | None) -> dict[str, str]:
+    return {TENANT_HEADER: (tenant_id or "-").strip() or "-"}
+
+
+def _post(path: str, payload: dict, *, timeout: float = 90.0, tenant_id: str | None = None) -> dict:
     try:
-        response = httpx.post(f"{_url()}{path}", json=payload, timeout=timeout)
+        response = httpx.post(
+            f"{_url()}{path}", json=payload, headers=_headers(tenant_id), timeout=timeout
+        )
     except httpx.TimeoutException as exc:
         raise GreAdapterTimeout(
             "El adaptador no respondió a tiempo; la guía queda en conciliación.",
@@ -39,9 +47,9 @@ def _post(path: str, payload: dict, *, timeout: float = 90.0) -> dict:
     return body
 
 
-def emit_despatch(payload: dict) -> dict:
-    return _post("/gre/despatches/emit", payload)
+def emit_despatch(payload: dict, *, tenant_id: str | None = None) -> dict:
+    return _post("/gre/despatches/emit", payload, tenant_id=tenant_id)
 
 
-def despatch_status(payload: dict) -> dict:
-    return _post("/gre/despatches/status", payload)
+def despatch_status(payload: dict, *, tenant_id: str | None = None) -> dict:
+    return _post("/gre/despatches/status", payload, tenant_id=tenant_id)

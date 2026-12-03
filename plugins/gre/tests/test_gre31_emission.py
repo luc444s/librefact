@@ -33,7 +33,7 @@ def test_transportista31_reserves_once_and_passes_full_snapshot(
     _series(db, certificate["tenant_id"])
     calls = []
 
-    def fake_emit(payload):
+    def fake_emit(payload, **_):
         calls.append(payload)
         return emit_result("TICKET-GRE31-SINTETICO")
 
@@ -83,7 +83,7 @@ def test_transportista31_conditional_parties_are_preserved(db, certificate, docu
     monkeypatch.setattr(
         documents.adapter_client,
         "emit_despatch",
-        lambda payload: (calls.append(payload), emit_result())[1],
+        lambda payload, **_: (calls.append(payload), emit_result())[1],
     )
     request = despatch31_request(
         subcontractor={

@@ -9,14 +9,16 @@ from fastapi import HTTPException
 from plugins.configuracion.backend.gre_credential_router import (
     gre_credential_router,
     put_gre_credentials,
+    verify_gre_credentials,
 )
-from plugins.configuracion.backend.gre_credential_schemas import GreCredentialMetadata, GrePreflight
+from plugins.configuracion.backend.gre_credential_schemas import GreCredentialMetadata, GreCredentialVerification, GrePreflight
 from plugins.configuracion.backend.gre_credential_services import (
     GreCredentialConfigurationError,
     delete_credentials,
     get_metadata,
     preflight,
     put_credentials,
+    verify_credentials,
 )
 
 
@@ -32,21 +34,31 @@ class Session:
 class Client:
     def __init__(self):
         self.calls = []
+        self.tenants = []
 
-    def put_credentials(self, *args):
+    def put_credentials(self, *args, **kwargs):
         self.calls.append(("put", *args))
+        self.tenants.append(kwargs.get("tenant_id"))
         return {"environment": args[1], "ruc": args[0], "configured": True, "updated_at": "2026-01-01T00:00:00Z"}
 
-    def get_credentials(self, *args):
+    def get_credentials(self, *args, **kwargs):
         self.calls.append(("get", *args))
+        self.tenants.append(kwargs.get("tenant_id"))
         return {"environment": args[1], "ruc": args[0], "configured": True, "updated_at": None}
 
-    def preflight(self, *args):
+    def preflight(self, *args, **kwargs):
         self.calls.append(("preflight", *args))
+        self.tenants.append(kwargs.get("tenant_id"))
         return {"status": "READY", "code": "READY"}
 
-    def delete_credentials(self, *args):
+    def verify_credentials(self, *args, **kwargs):
+        self.calls.append(("verify", *args))
+        self.tenants.append(kwargs.get("tenant_id"))
+        return {"status": "READY", "code": "READY", "environment": args[1], "ruc": args[0], "expires_at": None}
+
+    def delete_credentials(self, *args, **kwargs):
         self.calls.append(("delete", *args))
+        self.tenants.append(kwargs.get("tenant_id"))
 
 
 def row(tenant, ruc="20123456789", *, expired=False, sol_user="test-sol-user"):
@@ -70,7 +82,7 @@ def test_ruc_is_always_resolved_from_tenant_certificate():
 
 
 def test_public_schemas_have_no_credential_return_fields():
-    for schema in (GreCredentialMetadata, GrePreflight):
+    for schema in (GreCredentialMetadata, GrePreflight, GreCredentialVerification):
         assert "client_id" not in schema.model_fields
         assert "client_id_hint" not in schema.model_fields
         assert "client_secret" not in schema.model_fields
@@ -80,6 +92,56 @@ def test_public_schemas_have_no_credential_return_fields():
         "configured",
         "updated_at",
     }
+    assert set(GreCredentialVerification.model_fields) == {
+        "status",
+        "code",
+        "environment",
+        "ruc",
+        "expires_at",
+    }
+
+
+def test_verify_uses_tenant_resolved_ruc_and_forwards_tenant_header():
+    client = Client()
+    db = Session([row("tenant-b", "20987654321")])
+
+    result = verify_credentials(
+        db, tenant_id="tenant-b", environment="beta", client=client
+    )
+
+    assert result["status"] == "READY"
+    assert client.calls == [("verify", "20987654321", "BETA")]
+    assert client.tenants == ["tenant-b"]
+
+
+def test_verify_without_certificate_never_calls_adapter():
+    client = Client()
+    with pytest.raises(GreCredentialConfigurationError):
+        verify_credentials(
+            Session([]), tenant_id="tenant-a", environment="BETA", client=client
+        )
+    assert client.calls == []
+    assert client.tenants == []
+
+
+def test_every_service_call_forwards_tenant_header():
+    client = Client()
+    db = Session([row("tenant-a")])
+    get_metadata(db, tenant_id="tenant-a", environment="BETA", client=client)
+    put_credentials(
+        db,
+        tenant_id="tenant-a",
+        environment="BETA",
+        client_id="test-client-id-alpha",
+        client_secret="test-client-secret-alpha",
+        client=client,
+    )
+    verify_credentials(db, tenant_id="tenant-a", environment="BETA", client=client)
+    preflight(db, tenant_id="tenant-a", environment="BETA", client=client)
+    delete_credentials(db, tenant_id="tenant-a", environment="BETA", client=client)
+
+    assert client.tenants == ["tenant-a"] * 5
+
 
 
 def test_get_and_preflight_are_side_effect_free():
@@ -201,3 +263,30 @@ def test_routes_have_read_and_manage_permissions_and_no_ruc_parameter():
     assert "configuracion.gre_credentials.read" in by_path[
         ("/billing/gre-credentials/{environment}/preflight", ("GET",))
     ]
+    assert "configuracion.gre_credentials.manage" in by_path[
+        ("/billing/gre-credentials/{environment}/verify", ("POST",))
+    ]
+
+
+def test_verify_router_returns_safe_verification_schema(monkeypatch):
+    monkeypatch.setattr(
+        "plugins.configuracion.backend.gre_credential_router.verify_credentials",
+        lambda *args, **kwargs: {
+            "status": "READY",
+            "code": "READY",
+            "environment": "BETA",
+            "ruc": "20123456789",
+            "expires_at": None,
+        },
+    )
+
+    result = verify_gre_credentials(
+        "BETA",
+        tenant_context=SimpleNamespace(current_tenant_id="tenant-a"),
+        db=Session([row("tenant-a")]),
+    )
+
+    assert result.status == "READY"
+    assert result.code == "READY"
+    assert result.ruc == "20123456789"
+    assert "client_secret" not in result.model_dump()

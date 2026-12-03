@@ -1,15 +1,37 @@
 import { useState } from "react";
 
+import { useAuthStore } from "../../../../apps/web/src/features/auth/store";
 import { useNavigate } from "../../../../apps/web/src/lib/router";
 import { Dialog } from "@systutor/shell/ui/dialog";
 import { Tabs } from "@systutor/shell/ui/tabs";
 
 import { CertificateSettings } from "../components/CertificateDialog";
+import { GreCredentialSettings } from "../components/GreCredentialSettings";
 import { DocumentSeriesPage } from "./DocumentSeriesPage";
 
 export function ConfigurationPage() {
   const navigate = useNavigate();
+  const permissions = useAuthStore((state) => state.permissions ?? []);
   const [activeTab, setActiveTab] = useState("series");
+  const tabs = [
+    {
+      value: "series",
+      label: "Series y correlativos",
+      content: <DocumentSeriesPage embedded />,
+    },
+    {
+      value: "certificates",
+      label: "Certificados",
+      content: <CertificateSettings />,
+    },
+  ];
+  if (permissions.includes("configuracion.gre_credentials.read")) {
+    tabs.push({
+      value: "gre-credentials",
+      label: "Credenciales GRE",
+      content: <GreCredentialSettings />,
+    });
+  }
 
   return (
     <Dialog
@@ -20,22 +42,7 @@ export function ConfigurationPage() {
       maxWidthClassName="max-w-5xl"
       maxHeightClassName="max-h-[90vh]"
     >
-      <Tabs
-        value={activeTab}
-        onChange={setActiveTab}
-        tabs={[
-          {
-            value: "series",
-            label: "Series y correlativos",
-            content: <DocumentSeriesPage embedded />,
-          },
-          {
-            value: "certificates",
-            label: "Certificados",
-            content: <CertificateSettings />,
-          },
-        ]}
-      />
+      <Tabs value={activeTab} onChange={setActiveTab} tabs={tabs} />
     </Dialog>
   );
 }

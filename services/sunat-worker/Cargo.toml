@@ -1,0 +1,28 @@
+[package]
+name = "sunat-worker"
+version = "0.1.0"
+edition = "2021"
+description = "Worker asincrono para trabajos fiscales SUNAT sobre PostgreSQL"
+license = "proprietary"
+
+[lib]
+name = "sunat_worker"
+path = "src/lib.rs"
+
+[[bin]]
+name = "sunat-worker"
+path = "src/main.rs"
+
+[dependencies]
+axum = "0.8"
+chrono = { version = "0.4", features = ["serde"] }
+rand = "0.8"
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio-rustls", "postgres", "chrono", "uuid", "json", "macros"] }
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "time", "sync", "net"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json"] }
+uuid = { version = "1", features = ["v4", "serde"] }

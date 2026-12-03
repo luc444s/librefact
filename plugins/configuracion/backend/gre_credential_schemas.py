@@ -31,3 +31,11 @@ class GreCredentialMetadata(BaseModel):
 class GrePreflight(BaseModel):
     status: Literal["READY", "NOT_READY"]
     code: str
+
+
+class GreCredentialVerification(BaseModel):
+    status: Literal["READY", "NOT_READY"]
+    code: str
+    environment: str
+    ruc: str
+    expires_at: datetime | None = None

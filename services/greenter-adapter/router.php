@@ -9,9 +9,13 @@ use Librefact\GreenterAdapter\Http\EmitDocumentEndpoint;
 use Librefact\GreenterAdapter\Http\GreCredentialEndpoint;
 use Librefact\GreenterAdapter\Http\GreDespatchEndpoint;
 use Librefact\GreenterAdapter\Support\EnvFileLoader;
+use Librefact\GreenterAdapter\Support\RequestContext;
 
 $projectRoot = dirname(__DIR__, 2);
 EnvFileLoader::load($projectRoot . '/.env');
+
+$tenantHeader = $_SERVER['HTTP_X_LIBREFACT_TENANT'] ?? null;
+RequestContext::setTenantId(is_string($tenantHeader) ? $tenantHeader : null);
 
 if (getenv('LIBREFACT_SUNAT_CERT_PATH') === false && getenv('LIBREFACT_SUNAT_CERTIFICATE_PEM_PATH') !== false) {
     putenv('LIBREFACT_SUNAT_CERT_PATH=' . getenv('LIBREFACT_SUNAT_CERTIFICATE_PEM_PATH'));
@@ -47,6 +51,6 @@ try {
         'success' => false,
         'status' => 'error',
         'provider' => 'PE_SUNAT_GREENTER',
-        'errors' => [['code' => 'ROUTER_ERROR', 'message' => $e->getMessage()]],
+        'errors' => [['code' => 'ROUTER_ERROR', 'message' => 'Error interno del adaptador GRE.']],
     ]);
 }

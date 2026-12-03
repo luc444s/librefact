@@ -48,9 +48,11 @@ de 0059, 0061 y 0062 esté preparado. Por eso el orden de trabajo es
 | 0058 | Credenciales GRE cifradas por RUC/entorno | ✅ | `39278f1`, metadata `1d06c0b` | Servir de base a 0059 |
 | 0059 | Dominio + transporte GRE Remitente `09` | ✅ | Implementación local + sandbox Nubefact; `SANDBOX_VALIDATED` | Ninguna |
 | 0063 | Centro de ventas unificado con modo dinámico conmutable | 📝 | A.SPEC en `A-SPECS/0063-centro-ventas-modo-dinamico.md` | Implementar |
+| 0065 | Ciclo de vida OAuth2 de SUNAT para GRE: caché cifrada, single-flight, verify real, reintento 401 idempotente y pestaña de configuración | 🟡 | Implementación local + tests PHP/Python/TS; pendiente de commit | Revisar diff y commitear |
 
-> **Estado del worktree:** sin cambios pendientes del frente fiscal tras
-> `0b3175b`. Los siguientes cortes deben partir de este estado.
+> **Estado del worktree:** 0065 está implementada y verificada localmente en el
+> worktree, pendiente de revisión y commit. Los siguientes cortes deben partir
+> de ese commit.
 
 ## Ruta para terminar el módulo
 

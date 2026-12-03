@@ -4,18 +4,18 @@ declare(strict_types=1);
 
 namespace Librefact\GreenterAdapter\Gre;
 
-use Greenter\Api\ApiFactory;
-use Greenter\Api\GreSender;
-use Greenter\Api\InMemoryStore;
-use Greenter\Sunat\GRE\Api\AuthApi;
 use Greenter\Sunat\GRE\Api\CpeApiInterface;
-use Greenter\Sunat\GRE\Configuration;
+use Librefact\GreenterAdapter\GreAuth\GreAuthException;
+use Librefact\GreenterAdapter\GreAuth\GreTokenProvider;
+use Librefact\GreenterAdapter\Support\RequestContext;
 use Greenter\Zip\ZipFly;
-use GuzzleHttp\Client;
 
 /**
  * Internal OAuth2 transport for GRE Remitente. Credentials never leave this
  * class and are never serialized in results or exceptions.
+ *
+ * The ZIP is built exactly once. A 401 rebuilds the client and resends the same
+ * filename, signed XML and ZIP, never a new correlative or a recompressed file.
  */
 final class GreDespatchTransport
 {
@@ -43,6 +43,12 @@ final class GreDespatchTransport
     /** @var Gre31SignatureVerifier */
     private $signatureVerifier;
 
+    /** @var object|null */
+    private $tokenProvider;
+
+    /** @var GreCpeClientFactory */
+    private $clientFactory;
+
     public function __construct(
         ?GreDespatchXmlBuilder $xml = null,
         ?GreDespatchMapper $mapper = null,
@@ -51,7 +57,9 @@ final class GreDespatchTransport
         ?object $api = null,
         ?callable $apiFactory = null,
         ?Gre31XmlValidator $validator31 = null,
-        ?Gre31SignatureVerifier $signatureVerifier = null
+        ?Gre31SignatureVerifier $signatureVerifier = null,
+        ?object $tokenProvider = null,
+        ?GreCpeClientFactory $clientFactory = null
     ) {
         $this->xml = $xml ?? new GreDespatchXmlBuilder();
         $this->mapper = $mapper ?? new GreDespatchMapper();
@@ -61,6 +69,8 @@ final class GreDespatchTransport
         $this->apiFactory = $apiFactory;
         $this->validator31 = $validator31 ?? new Gre31XmlValidator();
         $this->signatureVerifier = $signatureVerifier ?? new Gre31SignatureVerifier();
+        $this->tokenProvider = $tokenProvider;
+        $this->clientFactory = $clientFactory ?? new GreCpeClientFactory();
     }
 
     /**
@@ -73,33 +83,20 @@ final class GreDespatchTransport
         if ($errors !== []) {
             $code = $errors[0]['code'] === 'GRE_31_NOT_READY' ? 'GRE_31_NOT_READY' : 'INVALID_REQUEST';
 
-            return [
-                'success' => false,
-                'provider' => 'PE_SUNAT_GREENTER',
-                'transport_status' => 'TRANSPORT_ERROR',
-                'tax_status' => 'PENDING',
-                'ticket' => null,
-                'xml_base64' => null,
-                'xml_hash' => null,
-                'zip_base64' => null,
-                'zip_hash' => null,
-                'errors' => $errors,
-                'code' => $code,
-            ];
+            return $this->failure($code, $errors[0]['message'], null, null);
         }
 
         $ruc = (string) $payload['issuer_ruc'];
+        $tenantId = RequestContext::tenantId($payload);
+        $rawEnvironment = strtoupper(trim((string) $payload['environment']));
         try {
-            $environment = GreEnvironment::normalize((string) $payload['environment']);
+            $environment = $rawEnvironment === '' ? GreEnvironment::normalize('') : GreEnvironment::normalize($rawEnvironment);
         } catch (\Throwable $exception) {
-            return $this->failure('INVALID_ENVIRONMENT', $exception);
+            return $this->failure('INVALID_ENVIRONMENT', $exception->getMessage());
         }
         if (GreEnvironment::isProduction($environment)
             && getenv('LIBREFACT_GRE_ALLOW_PRODUCTION') !== '1') {
-            return $this->failure(
-                'PRODUCTION_DISABLED',
-                new \RuntimeException('La emisión GRE contra producción está deshabilitada.')
-            );
+            return $this->failure('PRODUCTION_DISABLED', 'La emisión GRE contra producción está deshabilitada.');
         }
         $filename = sprintf(
             '%s-%s-%s-%s',
@@ -131,41 +128,28 @@ final class GreDespatchTransport
                 ? 'VALIDATION_ERROR'
                 : 'SIGNING_ERROR';
 
-            return $this->failure($code, $exception);
+            return $this->failure($code, $exception->getMessage(), $signedXml ?? null, $zip ?? null);
         }
 
         try {
-            $factory = $this->api !== null ? null : $this->factory($ruc, $environment, $material);
-            $api = $this->api !== null ? $this->api : $factory['api'];
+            $api = $this->buildApi($ruc, $rawEnvironment, $material, $tenantId);
         } catch (\Throwable $exception) {
-            return $this->failure('CREDENTIALS_ERROR', $exception, $signedXml, $zip);
-        }
-        $sender = new GreSender($api);
-
-        try {
-            $result = $sender->send($filename, $signedXml);
-        } catch (\Throwable $exception) {
-            return $this->failure('TRANSPORT_ERROR', $exception, $signedXml, $zip);
+            return $this->mappedFailure($exception, $signedXml, $zip);
         }
 
-        if (!$result instanceof \Greenter\Model\Response\SummaryResult || $result->isSuccess() !== true) {
-            $error = $result !== null && method_exists($result, 'getError') ? $result->getError() : null;
-            $code = $error !== null ? (string) $error->getCode() : 'TRANSPORT_ERROR';
-            $message = $error !== null ? (string) $error->getMessage() : 'SUNAT no confirmó el envío de la guía.';
+        $result = (new GreCpeTransport($api))->send($filename, $zip);
+        if (!$result['ok'] && $result['http_status'] === 401 && $this->canRetry()) {
+            $this->invalidateToken($tenantId, $ruc, $rawEnvironment);
+            try {
+                $api = $this->rebuildApi($ruc, $rawEnvironment, $material, $tenantId);
+            } catch (\Throwable $exception) {
+                return $this->mappedFailure($exception, $signedXml, $zip);
+            }
+            $result = (new GreCpeTransport($api))->send($filename, $zip);
+        }
 
-            return [
-                'success' => false,
-                'provider' => 'PE_SUNAT_GREENTER',
-                'transport_status' => 'TRANSPORT_ERROR',
-                'tax_status' => 'PENDING',
-                'ticket' => null,
-                'xml_base64' => base64_encode($signedXml),
-                'xml_hash' => hash('sha256', $signedXml),
-                'zip_base64' => base64_encode($zip),
-                'zip_hash' => hash('sha256', $zip),
-                'errors' => [['code' => $code, 'message' => $message]],
-                'code' => $code,
-            ];
+        if (!$result['ok']) {
+            return $this->resultFailure($result, $signedXml, $zip);
         }
 
         return [
@@ -173,13 +157,15 @@ final class GreDespatchTransport
             'provider' => 'PE_SUNAT_GREENTER',
             'transport_status' => 'SENT',
             'tax_status' => 'PENDING',
-            'ticket' => $result->getTicket(),
+            'ticket' => $result['ticket'],
             'xml_base64' => base64_encode($signedXml),
             'xml_hash' => hash('sha256', $signedXml),
             'zip_base64' => base64_encode($zip),
             'zip_hash' => hash('sha256', $zip),
             'errors' => [],
             'code' => null,
+            'ambiguous' => false,
+            'timeout' => false,
         ];
     }
 
@@ -201,55 +187,80 @@ final class GreDespatchTransport
 
     /**
      * @param array{certificate_pem:string,sol_user:string,sol_password:string,source:string} $material
-     * @return array{api:CpeApiInterface}
      */
-    private function factory(string $ruc, string $environment, array $material): array
+    private function buildApi(string $ruc, string $environment, array $material, string $tenantId): CpeApiInterface
     {
-        if (GreEnvironment::normalize($environment) === GreEnvironment::LOCAL_MOCK) {
-            throw new \RuntimeException('LOCAL_MOCK requiere una API inyectada; no hay red.');
-        }
         if ($this->apiFactory !== null) {
             $api = ($this->apiFactory)($ruc, $environment, $material);
             if (!$api instanceof CpeApiInterface) {
                 throw new \RuntimeException('La fábrica GRE no devolvió un cliente válido.');
             }
 
-            return ['api' => $api];
+            return $api;
+        }
+        if ($this->api !== null) {
+            return $this->api;
         }
 
-        if ($this->credentialStore === null) {
-            $this->credentialStore = new \Librefact\GreenterAdapter\GreCredential\GreCredentialStore();
-        }
-        $credentials = $this->credentialStore->resolve($ruc, $environment);
-        $client = new Client();
-        $auth = new AuthApi($client, (new Configuration())->setHost($this->authEndpoint($environment)));
-        $factory = new ApiFactory(
-            $auth,
-            $client,
-            new InMemoryStore(),
-            $this->cpeEndpoint($environment)
-        );
-
-        return [
-            'api' => $factory->create(
-                (string) $credentials['client_id'],
-                (string) $credentials['client_secret'],
-                $ruc.(string) $material['sol_user'],
-                (string) $material['sol_password']
-            ),
-        ];
+        return $this->providerApi($ruc, $environment, $tenantId);
     }
 
-    private function authEndpoint(string $environment): string
+    /**
+     * @param array{certificate_pem:string,sol_user:string,sol_password:string,source:string} $material
+     */
+    private function rebuildApi(string $ruc, string $environment, array $material, string $tenantId): CpeApiInterface
     {
-        $defaults = GreEnvironment::endpoints($environment);
-        $specific = getenv('LIBREFACT_GRE_AUTH_ENDPOINT_'.$environment);
-        if (is_string($specific) && $specific !== '') {
-            return $specific;
-        }
-        $configured = getenv('LIBREFACT_GRE_AUTH_ENDPOINT');
+        if ($this->apiFactory !== null) {
+            $api = ($this->apiFactory)($ruc, $environment, $material);
+            if (!$api instanceof CpeApiInterface) {
+                throw new \RuntimeException('La fábrica GRE no devolvió un cliente válido.');
+            }
 
-        return is_string($configured) && $configured !== '' ? $configured : $defaults['auth'];
+            return $api;
+        }
+        if ($this->tokenProvider !== null) {
+            return $this->providerApi($ruc, $environment, $tenantId);
+        }
+
+        throw new GreAuthException('CREDENTIALS_ERROR', 'No se pudo reconstruir el cliente GRE.');
+    }
+
+    private function providerApi(string $ruc, string $environment, string $tenantId): CpeApiInterface
+    {
+        if (GreEnvironment::normalize($environment) === GreEnvironment::LOCAL_MOCK) {
+            throw new \RuntimeException('LOCAL_MOCK requiere una API inyectada; no hay red.');
+        }
+        if ($this->tokenProvider === null) {
+            $this->tokenProvider = new GreTokenProvider(
+                null,
+                null,
+                $this->credentialStore,
+                $this->materialResolver
+            );
+        }
+        if (!method_exists($this->tokenProvider, 'token')) {
+            throw new GreAuthException('CREDENTIALS_ERROR', 'El proveedor de tokens GRE no es válido.');
+        }
+        $token = (string) $this->tokenProvider->token($tenantId, $ruc, $environment);
+
+        return $this->clientFactory->create($this->cpeEndpoint($environment), $token);
+    }
+
+    private function canRetry(): bool
+    {
+        return $this->apiFactory !== null || $this->tokenProvider !== null;
+    }
+
+    private function invalidateToken(string $tenantId, string $ruc, string $environment): void
+    {
+        if ($this->tokenProvider === null || !method_exists($this->tokenProvider, 'invalidate')) {
+            return;
+        }
+        try {
+            $this->tokenProvider->invalidate($tenantId, $ruc, $environment);
+        } catch (\Throwable $exception) {
+            // A credential rotation changes the cache key; invalidation is best effort.
+        }
     }
 
     private function cpeEndpoint(string $environment): string
@@ -267,20 +278,70 @@ final class GreDespatchTransport
     /**
      * @return array<string, mixed>
      */
-    private function failure(string $code, \Throwable $exception, ?string $xml = null, ?string $zip = null): array
+    private function mappedFailure(\Throwable $exception, ?string $xml = null, ?string $zip = null): array
     {
+        $mapped = GreErrorMapper::map($exception);
+
+        return $this->failure(
+            $mapped['code'],
+            $mapped['message'],
+            $xml,
+            $zip,
+            $mapped['transport_status'],
+            $mapped['tax_status'],
+            $mapped['ambiguous'],
+            $mapped['timeout']
+        );
+    }
+
+    /**
+     * @param array{ok:bool,ticket:?string,code:?string,message:?string,ambiguous:bool,timeout:bool,http_status:int} $result
+     * @return array<string, mixed>
+     */
+    private function resultFailure(array $result, ?string $xml, ?string $zip): array
+    {
+        $transport = $result['ambiguous'] ? 'RECONCILING' : 'TRANSPORT_ERROR';
+        $tax = $result['ambiguous'] ? 'UNKNOWN' : 'PENDING';
+
+        return $this->failure(
+            (string) ($result['code'] ?? 'TRANSPORT_ERROR'),
+            (string) ($result['message'] ?? 'SUNAT no confirmó el envío de la guía.'),
+            $xml,
+            $zip,
+            $transport,
+            $tax,
+            (bool) $result['ambiguous'],
+            (bool) $result['timeout']
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function failure(
+        string $code,
+        string $message,
+        ?string $xml = null,
+        ?string $zip = null,
+        string $transport = 'TRANSPORT_ERROR',
+        string $tax = 'PENDING',
+        bool $ambiguous = false,
+        bool $timeout = false
+    ): array {
         return [
             'success' => false,
             'provider' => 'PE_SUNAT_GREENTER',
-            'transport_status' => 'TRANSPORT_ERROR',
-            'tax_status' => 'PENDING',
+            'transport_status' => $transport,
+            'tax_status' => $tax,
             'ticket' => null,
             'xml_base64' => $xml === null ? null : base64_encode($xml),
             'xml_hash' => $xml === null ? null : hash('sha256', $xml),
             'zip_base64' => $zip === null ? null : base64_encode($zip),
             'zip_hash' => $zip === null ? null : hash('sha256', $zip),
-            'errors' => [['code' => $code, 'message' => $exception->getMessage()]],
+            'errors' => [['code' => $code, 'message' => $message]],
             'code' => $code,
+            'ambiguous' => $ambiguous,
+            'timeout' => $timeout,
         ];
     }
 }

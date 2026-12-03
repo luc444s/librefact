@@ -58,6 +58,7 @@ final class GreCredentialStore
             'nonce' => base64_encode($nonce),
             'ciphertext' => base64_encode(sodium_crypto_secretbox($plaintext, $nonce, $key)),
             'updated_at' => $updatedAt,
+            'credential_version' => bin2hex(random_bytes(16)),
         ], JSON_UNESCAPED_SLASHES);
         sodium_memzero($plaintext);
         if ($blob === false) {
@@ -106,6 +107,27 @@ final class GreCredentialStore
             throw new GreCredentialException('GRE_CREDENTIALS_CORRUPTED', 'Las credenciales GRE no se pueden descifrar.');
         }
         return ['client_id' => (string) $credentials['client_id'], 'client_secret' => (string) $credentials['client_secret']];
+    }
+
+    /**
+     * Opaque token-cache version. Rotates on every store() call.
+     */
+    public function version(string $ruc, string $environment): string
+    {
+        $environment = $this->environment($environment);
+        $path = $this->path($ruc, $environment);
+        $data = $this->envelope($path);
+        if ($data === null) {
+            throw new GreCredentialException('GRE_CREDENTIALS_NOT_FOUND', 'No hay credenciales GRE configuradas.');
+        }
+        $version = $data['credential_version'] ?? null;
+        if (is_string($version) && $version !== '') {
+            return $version;
+        }
+        $updatedAt = $data['updated_at'] ?? null;
+        $mtime = @filemtime($path);
+
+        return hash('sha256', (is_string($updatedAt) ? $updatedAt : '') . '|' . (is_int($mtime) ? $mtime : 0) . '|' . $path);
     }
 
     public function delete(string $ruc, string $environment): bool

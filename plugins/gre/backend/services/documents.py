@@ -16,6 +16,7 @@ from plugins.gre.backend.errors import (
 )
 from plugins.gre.backend.models import GreDocument, GreSeries
 from plugins.gre.backend.services import adapter_client, artifacts, preflight
+from plugins.fiscal_queue.backend.services import queue as fiscal_queue
 
 SERIES_PATTERN = re.compile(r"^[TV][0-9]{3}$")
 SENT_TRANSPORT_STATES = ("SENT", "TIMEOUT", "RECONCILING", "DELIVERED", "TRANSPORT_ERROR")
@@ -220,18 +221,25 @@ def _persist_artifacts(document: GreDocument, result: dict) -> None:
         document.cdr_path, document.cdr_hash = artifacts.store(document, "cdr", str(result["cdr_zip_base64"]))
 
 
-def _apply_emit_result(document: GreDocument, result: dict) -> None:
+def _apply_emit_result(db: Session, document: GreDocument, result: dict) -> None:
     _persist_artifacts(document, result)
     document.response_json = _canonical(result)
     document.ticket = str(result["ticket"]) if result.get("ticket") else None
     if result.get("success") is True and document.ticket:
         document.transport_status = "SENT"
         document.tax_status = "PENDING"
+        # The job is part of the same transaction that persists the ticket.
+        fiscal_queue.enqueue_gre_ticket(db, document)
         return
     if result.get("timeout") is True:
         document.transport_status = "TIMEOUT"
-    else:
-        document.transport_status = "TRANSPORT_ERROR"
+        document.tax_status = "PENDING"
+        return
+    if result.get("ambiguous") is True:
+        document.transport_status = "RECONCILING"
+        document.tax_status = "UNKNOWN"
+        return
+    document.transport_status = "TRANSPORT_ERROR"
     document.tax_status = "PENDING"
 
 
@@ -242,7 +250,9 @@ def _emit(db: Session, document: GreDocument) -> None:
     document.last_attempt_at = datetime.now(UTC)
     db.flush()
     try:
-        result = adapter_client.emit_despatch(json.loads(document.snapshot_json))
+        result = adapter_client.emit_despatch(
+            json.loads(document.snapshot_json), tenant_id=document.tenant_id
+        )
     except GreAdapterTimeout as exc:
         document.transport_status = "TIMEOUT"
         document.tax_status = "PENDING"
@@ -255,7 +265,7 @@ def _emit(db: Session, document: GreDocument) -> None:
         document.response_json = _canonical({"transport_error": str(exc)})
         db.flush()
         return
-    _apply_emit_result(document, result)
+    _apply_emit_result(db, document, result)
     db.flush()
 
 
@@ -457,7 +467,8 @@ def reconcile_document(db: Session, *, tenant_id: str, document_id: str) -> GreD
                 "environment": document.environment,
                 "issuer_ruc": document.issuer_ruc,
                 "ticket": document.ticket,
-            }
+            },
+            tenant_id=document.tenant_id,
         )
     except GreAdapterTimeout:
         document.transport_status = "RECONCILING"

@@ -54,7 +54,7 @@ def test_emit_persists_ticket_xml_and_zip_but_no_cdr(db, certificate, document_r
     _series(db, certificate["tenant_id"])
     calls = []
 
-    def fake_emit(payload):
+    def fake_emit(payload, **_):
         calls.append(payload)
         return emit_result()
 
@@ -86,7 +86,7 @@ def test_reconcile_accepts_cdr_without_resending(db, certificate, document_root,
     _series(db, certificate["tenant_id"])
     emitted = []
 
-    def fake_emit(payload):
+    def fake_emit(payload, **_):
         emitted.append(payload)
         return emit_result()
 
@@ -102,7 +102,7 @@ def test_reconcile_accepts_cdr_without_resending(db, certificate, document_root,
     monkeypatch.setattr(
         documents.adapter_client,
         "despatch_status",
-        lambda payload: status_result("0", ["4093 - OBSERVACION SINTETICA"]),
+        lambda payload, **_: status_result("0", ["4093 - OBSERVACION SINTETICA"]),
     )
 
     reconciled = documents.reconcile_document(
@@ -128,7 +128,7 @@ def test_pending_ticket_never_creates_or_resends(db, certificate, document_root,
     monkeypatch.setattr(
         documents.adapter_client,
         "emit_despatch",
-        lambda payload: (emitted.append(payload), emit_result())[1],
+        lambda payload, **_: (emitted.append(payload), emit_result())[1],
     )
     document = documents.create_document(
         db,
@@ -139,7 +139,7 @@ def test_pending_ticket_never_creates_or_resends(db, certificate, document_root,
         preflight_client=ReadyClient(),
     )
     monkeypatch.setattr(
-        documents.adapter_client, "despatch_status", lambda payload: status_result("98")
+        documents.adapter_client, "despatch_status", lambda payload, **_: status_result("98")
     )
 
     result = documents.reconcile_document(
@@ -159,7 +159,7 @@ def test_timeout_is_not_rejection_and_blocks_automatic_resend(
     _series(db, certificate["tenant_id"])
     calls = []
 
-    def timeout(payload):
+    def timeout(payload, **_):
         calls.append(payload)
         raise GreAdapterTimeout("sin respuesta", code="ADAPTER_TIMEOUT")
 
@@ -195,7 +195,7 @@ def test_unknown_status_requires_manual_review_without_resend(
     monkeypatch.setattr(
         documents.adapter_client,
         "emit_despatch",
-        lambda payload: (emitted.append(payload), emit_result())[1],
+        lambda payload, **_: (emitted.append(payload), emit_result())[1],
     )
     document = documents.create_document(
         db,
@@ -206,7 +206,7 @@ def test_unknown_status_requires_manual_review_without_resend(
         preflight_client=ReadyClient(),
     )
     monkeypatch.setattr(
-        documents.adapter_client, "despatch_status", lambda payload: status_result("42")
+        documents.adapter_client, "despatch_status", lambda payload, **_: status_result("42")
     )
     result = documents.reconcile_document(
         db, tenant_id=certificate["tenant_id"], document_id=document.id
@@ -221,7 +221,7 @@ def test_tenants_cannot_read_emit_or_download_other_tenant_documents(
 ):
     _series(db, certificate["tenant_id"])
     monkeypatch.setattr(
-        documents.adapter_client, "emit_despatch", lambda payload: emit_result()
+        documents.adapter_client, "emit_despatch", lambda payload, **_: emit_result()
     )
     document = documents.create_document(
         db,
@@ -262,7 +262,7 @@ def test_emit_refuses_to_resend_an_already_delivered_document(
     monkeypatch.setattr(
         documents.adapter_client,
         "emit_despatch",
-        lambda payload: (emitted.append(payload), emit_result())[1],
+        lambda payload, **_: (emitted.append(payload), emit_result())[1],
     )
     document = documents.create_document(
         db,
@@ -273,7 +273,7 @@ def test_emit_refuses_to_resend_an_already_delivered_document(
         preflight_client=ReadyClient(),
     )
     monkeypatch.setattr(
-        documents.adapter_client, "despatch_status", lambda payload: status_result("0")
+        documents.adapter_client, "despatch_status", lambda payload, **_: status_result("0")
     )
     documents.reconcile_document(
         db, tenant_id=certificate["tenant_id"], document_id=document.id
@@ -285,4 +285,52 @@ def test_emit_refuses_to_resend_an_already_delivered_document(
         preflight_client=ReadyClient(),
     )
     assert result.tax_status == "ACCEPTED"
+    assert len(emitted) == 1
+
+
+def test_ambiguous_emit_is_not_resent_and_stays_in_reconciliation(
+    db, certificate, document_root, monkeypatch
+):
+    _series(db, certificate["tenant_id"])
+    emitted = []
+
+    def ambiguous(payload, **_):
+        emitted.append(payload)
+        result = emit_result()
+        result.update(
+            {
+                "success": False,
+                "transport_status": "RECONCILING",
+                "tax_status": "UNKNOWN",
+                "ticket": None,
+                "ambiguous": True,
+                "code": "SUNAT_SERVER_ERROR",
+            }
+        )
+        return result
+
+    monkeypatch.setattr(documents.adapter_client, "emit_despatch", ambiguous)
+    document = documents.create_document(
+        db,
+        tenant_id=certificate["tenant_id"],
+        idempotency_key="emit-ambiguous",
+        request=despatch_request(),
+        emit=True,
+        preflight_client=ReadyClient(),
+    )
+
+    assert document.transport_status == "RECONCILING"
+    assert document.tax_status == "UNKNOWN"
+    assert json.loads(document.response_json)["ambiguous"] is True
+    assert document.xml_path and document.zip_path
+
+    again = documents.emit_document(
+        db,
+        tenant_id=certificate["tenant_id"],
+        document_id=document.id,
+        preflight_client=ReadyClient(),
+    )
+    assert again.id == document.id
+    assert again.transport_status == "RECONCILING"
+    assert again.tax_status == "UNKNOWN"
     assert len(emitted) == 1

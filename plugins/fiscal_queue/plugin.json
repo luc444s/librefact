@@ -1,0 +1,17 @@
+{
+  "id": "fiscal_queue",
+  "name": "Cola Fiscal",
+  "version": "0.1.0",
+  "api_version": "1",
+  "requires": [
+    "gre",
+    "ventas"
+  ],
+  "backend_entrypoint": "backend.plugin:register",
+  "frontend_entrypoint": "frontend/register.ts",
+  "permissions": [
+    "fiscal_queue.jobs.manage"
+  ],
+  "events": [],
+  "description": "Cola durable PostgreSQL para trabajos fiscales con leases y executor interno"
+}

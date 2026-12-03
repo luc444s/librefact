@@ -12,6 +12,9 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
 MIGRATION_PATH = Path(__file__).resolve().parents[1] / "migrations" / "0001_create_gre_tables.py"
+FISCAL_QUEUE_MIGRATION_PATH = (
+    Path(__file__).resolve().parents[2] / "fiscal_queue" / "migrations" / "0001_create_fiscal_jobs.py"
+)
 
 
 def database_url() -> str:
@@ -21,13 +24,21 @@ def database_url() -> str:
     )
 
 
-def load_migration():
-    spec = importlib.util.spec_from_file_location("gre_migration_0001", MIGRATION_PATH)
+def _load_migration(path: Path, module_name: str):
+    spec = importlib.util.spec_from_file_location(module_name, path)
     if spec is None or spec.loader is None:
-        raise RuntimeError("No se pudo cargar la migración GRE")
+        raise RuntimeError(f"No se pudo cargar la migración {path}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def load_migration():
+    return _load_migration(MIGRATION_PATH, "gre_migration_0001")
+
+
+def load_fiscal_queue_migration():
+    return _load_migration(FISCAL_QUEUE_MIGRATION_PATH, "fiscal_queue_migration_0001")
 
 
 @pytest.fixture()
@@ -51,6 +62,7 @@ def db_engine():
         ConfigSunatCertificate.__table__.create(connection)
     with Session(engine) as session:
         load_migration().upgrade(session)
+        load_fiscal_queue_migration().upgrade(session)
         session.commit()
 
     try:
@@ -108,10 +120,10 @@ def certificate(db: Session, tenant_id: str) -> dict:
 
 
 class ReadyClient:
-    def preflight(self, ruc: str, environment: str) -> dict:
+    def preflight(self, ruc: str, environment: str, **kwargs) -> dict:
         return {"status": "READY", "code": "READY"}
 
 
 class NotReadyClient:
-    def preflight(self, ruc: str, environment: str) -> dict:
+    def preflight(self, ruc: str, environment: str, **kwargs) -> dict:
         return {"status": "NOT_READY", "code": "GRE_CREDENTIALS_NOT_FOUND"}

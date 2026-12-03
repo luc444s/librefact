@@ -30,16 +30,38 @@ def resolve_tenant_ruc(db: Session, tenant_id: str) -> str:
 
 
 def get_metadata(db: Session, *, tenant_id: str, environment: str, client: Any) -> dict:
-    return client.get_credentials(resolve_tenant_ruc(db, tenant_id), normalize_environment(environment))
+    return client.get_credentials(
+        resolve_tenant_ruc(db, tenant_id),
+        normalize_environment(environment),
+        tenant_id=tenant_id,
+    )
 
 
 def put_credentials(db: Session, *, tenant_id: str, environment: str, client_id: str, client_secret: str, client: Any) -> dict:
     ruc = resolve_tenant_ruc(db, tenant_id)
-    return client.put_credentials(ruc, normalize_environment(environment), client_id, client_secret)
+    return client.put_credentials(
+        ruc,
+        normalize_environment(environment),
+        client_id,
+        client_secret,
+        tenant_id=tenant_id,
+    )
 
 
 def delete_credentials(db: Session, *, tenant_id: str, environment: str, client: Any) -> None:
-    client.delete_credentials(resolve_tenant_ruc(db, tenant_id), normalize_environment(environment))
+    client.delete_credentials(
+        resolve_tenant_ruc(db, tenant_id),
+        normalize_environment(environment),
+        tenant_id=tenant_id,
+    )
+
+
+def verify_credentials(db: Session, *, tenant_id: str, environment: str, client: Any) -> dict:
+    return client.verify_credentials(
+        resolve_tenant_ruc(db, tenant_id),
+        normalize_environment(environment),
+        tenant_id=tenant_id,
+    )
 
 
 def preflight(db: Session, *, tenant_id: str, environment: str, client: Any) -> dict:
@@ -57,4 +79,4 @@ def preflight(db: Session, *, tenant_id: str, environment: str, client: Any) -> 
     sol_user = getattr(row, "sol_user", None)
     if not isinstance(sol_user, str) or not sol_user.strip():
         return {"status": "NOT_READY", "code": "SOL_CREDENTIALS_MISSING"}
-    return client.preflight(str(row.ruc), environment)
+    return client.preflight(str(row.ruc), environment, tenant_id=tenant_id)

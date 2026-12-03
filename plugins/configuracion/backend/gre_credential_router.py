@@ -11,8 +11,8 @@ from systutor.kernel.tenants.context import TenantContext
 
 from plugins.configuracion.backend import gre_credential_client
 from plugins.configuracion.backend.gre_credential_client import GreCredentialAdapterError
-from plugins.configuracion.backend.gre_credential_schemas import GreCredentialMetadata, GreCredentialWrite, GrePreflight
-from plugins.configuracion.backend.gre_credential_services import GreCredentialConfigurationError, delete_credentials, get_metadata, preflight, put_credentials
+from plugins.configuracion.backend.gre_credential_schemas import GreCredentialMetadata, GreCredentialVerification, GreCredentialWrite, GrePreflight
+from plugins.configuracion.backend.gre_credential_services import GreCredentialConfigurationError, delete_credentials, get_metadata, preflight, put_credentials, verify_credentials
 
 gre_credential_router = APIRouter(tags=["configuracion"])
 DB = Depends(get_db_session)
@@ -67,5 +67,14 @@ def delete_gre_credentials(environment: str, tenant_context: TenantContext = TEN
 def get_gre_preflight(environment: str, tenant_context: TenantContext = TENANT, db: Session = DB) -> GrePreflight:
     try:
         return GrePreflight.model_validate(preflight(db, tenant_id=tenant_context.current_tenant_id, environment=environment, client=gre_credential_client))
+    except Exception as exc:
+        _raise(exc)
+
+
+@gre_credential_router.post("/billing/gre-credentials/{environment}/verify", response_model=GreCredentialVerification, dependencies=[MANAGE])
+def verify_gre_credentials(environment: str, tenant_context: TenantContext = TENANT, db: Session = DB) -> GreCredentialVerification:
+    try:
+        result = verify_credentials(db, tenant_id=tenant_context.current_tenant_id, environment=environment, client=gre_credential_client)
+        return GreCredentialVerification.model_validate(result)
     except Exception as exc:
         _raise(exc)

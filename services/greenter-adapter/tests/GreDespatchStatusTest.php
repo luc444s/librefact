@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Greenter\Sunat\GRE\Api\CpeApiInterface;
+use Greenter\Sunat\GRE\ApiException;
 use Greenter\Sunat\GRE\Model\CpeDocument;
 use Greenter\Sunat\GRE\Model\CpeResponse;
 use Greenter\Sunat\GRE\Model\StatusResponse;
@@ -114,6 +115,54 @@ final class GreDespatchStatusTest extends TestCase
         self::assertSame('REJECTED', $result['tax_status']);
         self::assertSame('DELIVERED', $result['transport_status']);
         self::assertSame(0, $api->sentCalls);
+    }
+
+    public function test401RefreshesOnceAndRetriesStatusWithoutSending(): void
+    {
+        $calls = 0;
+        $factory = function () use (&$calls): CpeApiInterface {
+            $attempt = ++$calls;
+
+            return new class($attempt) implements CpeApiInterface {
+                private int $attempt;
+                public int $sentCalls = 0;
+                public function __construct(int $attempt) { $this->attempt = $attempt; }
+                public function enviarCpe(string $filename, CpeDocument $cpe_document): CpeResponse
+                {
+                    $this->sentCalls++;
+                    throw new \RuntimeException('status must never send');
+                }
+                public function consultarEnvio(string $ticket): StatusResponse
+                {
+                    if ($this->attempt === 1) {
+                        throw new ApiException('unauthorized', 401, [], null);
+                    }
+                    return new StatusResponse(['cod_respuesta' => '98', 'ind_cdr_generado' => '0']);
+                }
+            };
+        };
+        $resolver = new class {
+            public function resolve(string $ruc): array
+            {
+                return [
+                    'certificate_pem' => 'test-certificate',
+                    'sol_user' => 'TESTSOL',
+                    'sol_password' => 'test-sol-password',
+                    'source' => 'test',
+                ];
+            }
+        };
+        $status = new GreDespatchStatus($resolver, null, null, $factory);
+
+        $result = $status->status([
+            'ticket' => 'TICKET-SINTETICO-001',
+            'issuer_ruc' => '20123456789',
+            'environment' => 'BETA',
+        ]);
+
+        self::assertSame('98', $result['code']);
+        self::assertSame('SENT', $result['transport_status']);
+        self::assertSame(2, $calls);
     }
 
     public function testUnknownCodeRequiresManualReview(): void

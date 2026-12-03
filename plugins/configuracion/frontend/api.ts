@@ -6,6 +6,10 @@ import type {
   DocumentSeries,
   DocumentSeriesCreatePayload,
   DocumentSeriesUpdatePayload,
+  GreCredentialEnvironment,
+  GreCredentialMetadata,
+  GreCredentialVerification,
+  GreCredentialWritePayload,
 } from "./types";
 
 const CONFIGURACION_BASE = "/api/v1/plugins/configuracion";
@@ -13,6 +17,8 @@ const CONFIGURACION_BASE = "/api/v1/plugins/configuracion";
 export const configuracionKeys = {
   documentSeries: ["configuracion", "document-series"] as const,
   certificate: ["configuracion", "certificate"] as const,
+  greCredentials: (environment: GreCredentialEnvironment) =>
+    ["configuracion", "gre-credentials", environment] as const,
 };
 
 export async function listDocumentSeries(): Promise<DocumentSeries[]> {
@@ -56,4 +62,34 @@ export async function importCertificate(payload: CertificateImportPayload): Prom
 
 export async function deleteCertificate(): Promise<void> {
   await apiRequest(`${CONFIGURACION_BASE}/billing/certificate`, { method: "DELETE" });
+}
+
+export async function getGreCredentials(
+  environment: GreCredentialEnvironment,
+): Promise<GreCredentialMetadata> {
+  return apiRequest(`${CONFIGURACION_BASE}/billing/gre-credentials/${environment}`);
+}
+
+export async function saveGreCredentials(
+  environment: GreCredentialEnvironment,
+  payload: GreCredentialWritePayload,
+): Promise<GreCredentialMetadata> {
+  return apiRequest(`${CONFIGURACION_BASE}/billing/gre-credentials/${environment}`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteGreCredentials(environment: GreCredentialEnvironment): Promise<void> {
+  await apiRequest(`${CONFIGURACION_BASE}/billing/gre-credentials/${environment}`, {
+    method: "DELETE",
+  });
+}
+
+export async function verifyGreCredentials(
+  environment: GreCredentialEnvironment,
+): Promise<GreCredentialVerification> {
+  return apiRequest(`${CONFIGURACION_BASE}/billing/gre-credentials/${environment}/verify`, {
+    method: "POST",
+  });
 }
