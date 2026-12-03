@@ -1,14 +1,47 @@
 from __future__ import annotations
 
-from sqlalchemy import or_, select, update
-from sqlalchemy.orm import Session
-from systutor.kernel.tenants.models import Branch
-
 from plugins.configuracion.backend.models import ConfigDocumentSeries
 from plugins.configuracion.backend.schemas import (
     DocumentSeriesCreateRequest,
     DocumentSeriesUpdateRequest,
 )
+from sqlalchemy import or_, select, update
+from sqlalchemy.orm import Session
+from systutor.kernel.tenants.models import Branch
+
+DEFAULT_FISCAL_SERIES = (
+    ("FACTURA", "F001"),
+    ("BOLETA", "B001"),
+    ("NOTA_VENTA", "N001"),
+    ("NOTA_CREDITO", "F001"),
+    ("NOTA_DEBITO", "F001"),
+)
+
+
+def provision_tenant_defaults(*, db: Session, tenant_id: str, created_by: str) -> None:
+    """Create the non-secret fiscal structure required by a new tenant."""
+    existing = {
+        (item.document_type, item.series)
+        for item in db.scalars(
+            select(ConfigDocumentSeries).where(ConfigDocumentSeries.tenant_id == tenant_id)
+        )
+    }
+    for document_type, series in DEFAULT_FISCAL_SERIES:
+        if (document_type, series) in existing:
+            continue
+        db.add(
+            ConfigDocumentSeries(
+                tenant_id=tenant_id,
+                branch_id=None,
+                document_type=document_type,
+                series=series,
+                initial_number=1,
+                next_number=1,
+                is_default=True,
+                is_active=True,
+                created_by=created_by,
+            )
+        )
 
 
 def list_document_series(

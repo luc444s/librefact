@@ -16,6 +16,7 @@ import { GRE_DOCUMENT_TYPE_OPTIONS } from "../form/catalogs";
 import { documentLabel } from "../form/display";
 import { SelectField } from "../components/FormField";
 import { GreDetailPage } from "./GreDetailPage";
+import { GreNewPage } from "./GreNewPage";
 import {
   DocumentStatusBadge,
   TaxStatusBadge,
@@ -55,6 +56,7 @@ export function GreListPage() {
   const permissions = useAuthStore((state) => state.permissions ?? EMPTY_PERMISSIONS);
   const canManage = permissions.includes("gre.despatch.manage");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [newOpen, setNewOpen] = useState(false);
   const [documentType, setDocumentType] = useState("");
   const [transportStatus, setTransportStatus] = useState("");
   const [taxStatus, setTaxStatus] = useState("");
@@ -95,7 +97,7 @@ export function GreListPage() {
               {despatchQuery.isFetching ? "Actualizando..." : "Actualizar"}
             </Button>
             {canManage ? (
-              <Button type="button" onClick={() => navigate("/app/gre/nueva")}>
+              <Button type="button" onClick={() => setNewOpen(true)}>
                 Nueva GRE
               </Button>
             ) : null}
@@ -237,10 +239,24 @@ export function GreListPage() {
         title="Detalle de guía"
         description="Estados, artefactos y acciones de la guía seleccionada."
         onClose={() => setSelectedId(null)}
-        maxWidthClassName="max-w-5xl"
+        maxWidthClassName="max-w-[1200px]"
         maxHeightClassName="max-h-[90vh]"
       >
         {selectedId ? <GreDetailPage documentId={selectedId} embedded /> : null}
+      </Dialog>
+
+      <Dialog
+        open={newOpen}
+        title="Nueva GRE"
+        description="Asistente de siete pasos para remitente 09 y transportista 31."
+        onClose={() => {
+          setNewOpen(false);
+          despatchQuery.refetch();
+        }}
+        maxWidthClassName="max-w-[1200px]"
+        maxHeightClassName="max-h-[90vh]"
+      >
+        {newOpen ? <GreNewPage embedded /> : null}
       </Dialog>
     </div>
   );

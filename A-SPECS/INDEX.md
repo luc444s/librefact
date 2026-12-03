@@ -47,6 +47,7 @@ de 0059, 0061 y 0062 esté preparado. Por eso el orden de trabajo es
 | 0057 | Auditoría GRE vs Greenter 5.5 | ✅ | `bb62eee`; matriz en `docs/gre/` | Usar matriz para 0059+ |
 | 0058 | Credenciales GRE cifradas por RUC/entorno | ✅ | `39278f1`, metadata `1d06c0b` | Servir de base a 0059 |
 | 0059 | Dominio + transporte GRE Remitente `09` | ✅ | Implementación local + sandbox Nubefact; `SANDBOX_VALIDATED` | Ninguna |
+| 0063 | Centro de ventas unificado con modo dinámico conmutable | 📝 | A.SPEC en `A-SPECS/0063-centro-ventas-modo-dinamico.md` | Implementar |
 
 > **Estado del worktree:** sin cambios pendientes del frente fiscal tras
 > `0b3175b`. Los siguientes cortes deben partir de este estado.

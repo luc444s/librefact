@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 
-import { useMutation, useQuery } from "../../../../apps/web/src/lib/react-query";
+import { useMutation, useQuery, useQueryClient } from "../../../../apps/web/src/lib/react-query";
 import { Link, useNavigate } from "../../../../apps/web/src/lib/router";
 import { Alert } from "@systutor/shell/ui/alert";
 import { Button } from "@systutor/shell/ui/button";
@@ -34,8 +34,9 @@ import type { DespatchFormState, DespatchRead, GreEnvironment, GreStepId } from 
 import { GRE_STEPS } from "../form/catalogs";
 import { seriesSelectOptions } from "../components/wizard/shared";
 
-export function GreNewPage() {
+export function GreNewPage({ embedded = false }: { embedded?: boolean } = {}) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [form, setForm] = useState<DespatchFormState>(() => createEmptyDespatchForm("BETA"));
   const [step, setStep] = useState<GreStepId>(1);
   const [idempotencyKey, setIdempotencyKey] = useState(createIdempotencyKey);
@@ -46,6 +47,10 @@ export function GreNewPage() {
 
   const issues = useMemo(() => validateDespatchForm(form), [form]);
   const currentStepIssues = issuesForStep(issues, step);
+
+  function refreshBandeja() {
+    queryClient.invalidateQueries({ queryKey: ["gre", "despatches"] });
+  }
 
   const configQuery = useQuery({ queryKey: greKeys.config(), queryFn: getGreConfig });
 
@@ -75,6 +80,7 @@ export function GreNewPage() {
     onSuccess: (document) => {
       setActionError(null);
       setCreatedDocument(document);
+      refreshBandeja();
     },
     onError: (error) => {
       setActionError(error instanceof Error ? error.message : "No se pudo crear el borrador.");
@@ -86,9 +92,11 @@ export function GreNewPage() {
     onSuccess: (document) => {
       setActionError(null);
       setCreatedDocument(document);
+      refreshBandeja();
     },
     onError: async (error) => {
       setEmissionAttempted(true);
+      refreshBandeja();
       const message = error instanceof Error ? error.message : "No se pudo emitir la GRE.";
       setActionError(`${message} No se reenviará automáticamente; usa Conciliar o revisa el detalle.`);
       if (createdDocument) {
@@ -106,6 +114,7 @@ export function GreNewPage() {
     onSuccess: (document) => {
       setActionError(null);
       setCreatedDocument(document);
+      refreshBandeja();
     },
     onError: (error) => {
       setActionError(error instanceof Error ? error.message : "No se pudo conciliar la GRE.");
@@ -139,6 +148,136 @@ export function GreNewPage() {
 
   const production = isProductionEnvironment(form.environment);
 
+  const wizard = (
+    <Card>
+      <CardContent className="space-y-4 pt-4">
+        <nav aria-label="Pasos de la guía" className="overflow-x-auto">
+          <ol className="flex min-w-max gap-1">
+            {GRE_STEPS.map((item) => {
+              const hasIssues = stepHasIssues(issues, item.id);
+              const isActive = step === item.id;
+              return (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    aria-current={isActive ? "step" : undefined}
+                    onClick={() => {
+                      setAdvanceError(null);
+                      setStep(item.id);
+                    }}
+                    className={`flex items-center gap-2 rounded-md border px-3 py-2 text-sm transition ${
+                      isActive
+                        ? "border-primary bg-primary/10 font-medium text-primary"
+                        : "border-border text-muted-foreground hover:bg-accent"
+                    }`}
+                  >
+                    <span
+                      className={`flex h-5 w-5 items-center justify-center rounded-full text-xs ${
+                        hasIssues
+                          ? "bg-destructive/15 text-destructive"
+                          : "bg-muted text-foreground"
+                      }`}
+                    >
+                      {item.id}
+                    </span>
+                    {item.label}
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        </nav>
+
+        <div className="rounded-lg border border-border p-4 sm:p-5">
+          <h2 className="mb-4 text-lg font-semibold text-foreground">
+            {GRE_STEPS[step - 1].title}
+          </h2>
+
+          {step === 1 ? (
+            <StepType
+              form={form}
+              onChange={setForm}
+              issues={issues}
+              series={seriesQuery.data ?? []}
+              seriesLoading={seriesQuery.isLoading}
+              seriesError={
+                seriesQuery.error instanceof Error ? seriesQuery.error.message : null
+              }
+            />
+          ) : null}
+          {step === 2 ? <StepParties form={form} onChange={setForm} issues={issues} /> : null}
+          {step === 3 ? <StepShipment form={form} onChange={setForm} issues={issues} /> : null}
+          {step === 4 ? <StepFleet form={form} onChange={setForm} issues={issues} /> : null}
+          {step === 5 ? <StepItems form={form} onChange={setForm} issues={issues} /> : null}
+          {step === 6 ? <StepConditional form={form} onChange={setForm} issues={issues} /> : null}
+          {step === 7 ? (
+            <StepReview
+              form={form}
+              issues={issues}
+              createdDocument={createdDocument}
+              creating={createMutation.isPending}
+              emitting={emitMutation.isPending}
+              reconciling={reconcileMutation.isPending}
+              emissionAttempted={emissionAttempted}
+              actionError={actionError}
+              onGoToStep={setStep}
+              onCreateDraft={() => {
+                if (production) {
+                  setActionError("Producción SUNAT está deshabilitada en este corte.");
+                  return;
+                }
+                createMutation.mutate();
+              }}
+              onEmit={() => {
+                if (createdDocument) emitMutation.mutate(createdDocument.id);
+              }}
+              onReconcile={() => {
+                if (createdDocument) reconcileMutation.mutate(createdDocument.id);
+              }}
+              onNewDespatch={resetWizard}
+              onOpenDetail={() => {
+                if (createdDocument) navigate(`/app/gre/${createdDocument.id}`);
+              }}
+            />
+          ) : null}
+
+          {advanceError ? (
+            <div className="mt-4">
+              <Alert title="Paso incompleto">{advanceError}</Alert>
+            </div>
+          ) : null}
+
+          {step < 7 && currentStepIssues.length > 0 ? (
+            <div className="mt-4">
+              <Alert title={`${currentStepIssues.length} ${currentStepIssues.length === 1 ? "campo por corregir" : "campos por corregir"}`}>
+                <ul className="list-disc pl-4">
+                  {currentStepIssues.map((issue) => (
+                    <li key={`${issue.field}-${issue.message}`}>{issue.message}</li>
+                  ))}
+                </ul>
+              </Alert>
+            </div>
+          ) : null}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Button type="button" variant="secondary" onClick={goPrevious} disabled={step === 1}>
+            Anterior
+          </Button>
+          <div className="flex items-center gap-2">
+            {step < 7 ? (
+              <Button type="button" onClick={goNext}>
+                Siguiente
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+
+  if (embedded) return <div className="space-y-4">{wizard}</div>;
+
   return (
     <div className="space-y-4 p-4 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -153,131 +292,7 @@ export function GreNewPage() {
         </div>
       </div>
 
-      <Card>
-        <CardContent className="space-y-4 pt-4">
-          <nav aria-label="Pasos de la guía" className="overflow-x-auto">
-            <ol className="flex min-w-max gap-1">
-              {GRE_STEPS.map((item) => {
-                const hasIssues = stepHasIssues(issues, item.id);
-                const isActive = step === item.id;
-                return (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      aria-current={isActive ? "step" : undefined}
-                      onClick={() => {
-                        setAdvanceError(null);
-                        setStep(item.id);
-                      }}
-                      className={`flex items-center gap-2 rounded-md border px-3 py-2 text-sm transition ${
-                        isActive
-                          ? "border-primary bg-primary/10 font-medium text-primary"
-                          : "border-border text-muted-foreground hover:bg-accent"
-                      }`}
-                    >
-                      <span
-                        className={`flex h-5 w-5 items-center justify-center rounded-full text-xs ${
-                          hasIssues
-                            ? "bg-destructive/15 text-destructive"
-                            : "bg-muted text-foreground"
-                        }`}
-                      >
-                        {item.id}
-                      </span>
-                      {item.label}
-                    </button>
-                  </li>
-                );
-              })}
-            </ol>
-          </nav>
-
-          <div className="rounded-lg border border-border p-4 sm:p-5">
-            <h2 className="mb-4 text-lg font-semibold text-foreground">
-              {GRE_STEPS[step - 1].title}
-            </h2>
-
-            {step === 1 ? (
-              <StepType
-                form={form}
-                onChange={setForm}
-                issues={issues}
-                series={seriesQuery.data ?? []}
-                seriesLoading={seriesQuery.isLoading}
-                seriesError={
-                  seriesQuery.error instanceof Error ? seriesQuery.error.message : null
-                }
-              />
-            ) : null}
-            {step === 2 ? <StepParties form={form} onChange={setForm} issues={issues} /> : null}
-            {step === 3 ? <StepShipment form={form} onChange={setForm} issues={issues} /> : null}
-            {step === 4 ? <StepFleet form={form} onChange={setForm} issues={issues} /> : null}
-            {step === 5 ? <StepItems form={form} onChange={setForm} issues={issues} /> : null}
-            {step === 6 ? <StepConditional form={form} onChange={setForm} issues={issues} /> : null}
-            {step === 7 ? (
-              <StepReview
-                form={form}
-                issues={issues}
-                createdDocument={createdDocument}
-                creating={createMutation.isPending}
-                emitting={emitMutation.isPending}
-                reconciling={reconcileMutation.isPending}
-                emissionAttempted={emissionAttempted}
-                actionError={actionError}
-                onGoToStep={setStep}
-                onCreateDraft={() => {
-                  if (production) {
-                    setActionError("Producción SUNAT está deshabilitada en este corte.");
-                    return;
-                  }
-                  createMutation.mutate();
-                }}
-                onEmit={() => {
-                  if (createdDocument) emitMutation.mutate(createdDocument.id);
-                }}
-                onReconcile={() => {
-                  if (createdDocument) reconcileMutation.mutate(createdDocument.id);
-                }}
-                onNewDespatch={resetWizard}
-                onOpenDetail={() => {
-                  if (createdDocument) navigate(`/app/gre/${createdDocument.id}`);
-                }}
-              />
-            ) : null}
-
-            {advanceError ? (
-              <div className="mt-4">
-                <Alert title="Paso incompleto">{advanceError}</Alert>
-              </div>
-            ) : null}
-
-            {step < 7 && currentStepIssues.length > 0 ? (
-              <div className="mt-4">
-                <Alert title={`${currentStepIssues.length} ${currentStepIssues.length === 1 ? "campo por corregir" : "campos por corregir"}`}>
-                  <ul className="list-disc pl-4">
-                    {currentStepIssues.map((issue) => (
-                      <li key={`${issue.field}-${issue.message}`}>{issue.message}</li>
-                    ))}
-                  </ul>
-                </Alert>
-              </div>
-            ) : null}
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Button type="button" variant="secondary" onClick={goPrevious} disabled={step === 1}>
-              Anterior
-            </Button>
-            <div className="flex items-center gap-2">
-              {step < 7 ? (
-                <Button type="button" onClick={goNext}>
-                  Siguiente
-                </Button>
-              ) : null}
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+      {wizard}
     </div>
   );
 }
