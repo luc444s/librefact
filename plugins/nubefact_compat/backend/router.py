@@ -3,10 +3,10 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from systutor.api.deps import get_db_session
 from systutor.kernel.auth.dependencies import get_current_tenant_context, require_permission
@@ -62,19 +62,38 @@ class CredentialCreate(BaseModel):
 
 
 @admin_router.get("", dependencies=[Depends(require_permission("nubefact_compat.credentials.manage"))])
-def read_credentials(db: Session = Depends(get_db_session), tenant=Depends(get_current_tenant_context)):
+def read_credentials(
+    page: int = Query(default=1, ge=1),
+    db: Session = Depends(get_db_session),
+    tenant=Depends(get_current_tenant_context),
+):
+    page_size = 3
     integration = db.scalar(
         select(NubefactIntegration).where(
             NubefactIntegration.tenant_id == tenant.current_tenant_id
         )
     )
     if integration is None:
-        return {"configured": False, "integration": None, "tokens": []}
+        return {
+            "configured": False,
+            "integration": None,
+            "tokens": [],
+            "pagination": {"page": 1, "page_size": page_size, "total": 0, "total_pages": 1},
+        }
+    total = db.scalar(
+        select(func.count())
+        .select_from(NubefactToken)
+        .where(NubefactToken.integration_id == integration.id)
+    ) or 0
+    total_pages = max(1, (total + page_size - 1) // page_size)
+    effective_page = min(page, total_pages)
     tokens = list(
         db.scalars(
             select(NubefactToken)
             .where(NubefactToken.integration_id == integration.id)
             .order_by(NubefactToken.created_at.desc())
+            .limit(page_size)
+            .offset((effective_page - 1) * page_size)
         )
     )
     return {
@@ -98,6 +117,12 @@ def read_credentials(db: Session = Depends(get_db_session), tenant=Depends(get_c
             }
             for token in tokens
         ],
+        "pagination": {
+            "page": effective_page,
+            "page_size": page_size,
+            "total": total,
+            "total_pages": total_pages,
+        },
     }
 
 

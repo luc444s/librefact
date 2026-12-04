@@ -97,6 +97,12 @@ export type NubefactCredentialState = {
   configured: boolean;
   integration: NubefactIntegration | null;
   tokens: NubefactTokenMetadata[];
+  pagination: {
+    page: number;
+    page_size: number;
+    total: number;
+    total_pages: number;
+  };
 };
 
 export type NubefactCredentialCreate = {

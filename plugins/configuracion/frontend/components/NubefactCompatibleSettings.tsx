@@ -23,10 +23,11 @@ export function NubefactCompatibleSettings() {
   const [newToken, setNewToken] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
 
   const credentialsQuery = useQuery({
-    queryKey: configuracionKeys.nubefactCredentials,
-    queryFn: getNubefactCredentials,
+    queryKey: configuracionKeys.nubefactCredentials(page),
+    queryFn: () => getNubefactCredentials(page),
   });
 
   const createMutation = useMutation({
@@ -34,7 +35,8 @@ export function NubefactCompatibleSettings() {
     onSuccess: async (created) => {
       setNewToken(created.token);
       setError(null);
-      await queryClient.invalidateQueries({ queryKey: configuracionKeys.nubefactCredentials });
+      setPage(1);
+      await queryClient.invalidateQueries({ queryKey: ["configuracion", "nubefact-compatible"] });
     },
     onError: (cause: Error) => setError(cause.message),
   });
@@ -43,7 +45,7 @@ export function NubefactCompatibleSettings() {
     mutationFn: revokeNubefactCredential,
     onSuccess: async () => {
       setError(null);
-      await queryClient.invalidateQueries({ queryKey: configuracionKeys.nubefactCredentials });
+      await queryClient.invalidateQueries({ queryKey: ["configuracion", "nubefact-compatible"] });
     },
     onError: (cause: Error) => setError(cause.message),
   });
@@ -184,6 +186,29 @@ export function NubefactCompatibleSettings() {
               </div>
             ))}
           </div>
+          {state.pagination.total_pages > 1 ? (
+            <div className="mt-4 flex items-center justify-between border-t border-border pt-4">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={state.pagination.page <= 1 || credentialsQuery.isFetching}
+                onClick={() => setPage((current) => Math.max(1, current - 1))}
+              >
+                Anterior
+              </Button>
+              <span className="text-sm text-muted-foreground">
+                Página {state.pagination.page} de {state.pagination.total_pages} · {state.pagination.total} tokens
+              </span>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={state.pagination.page >= state.pagination.total_pages || credentialsQuery.isFetching}
+                onClick={() => setPage((current) => current + 1)}
+              >
+                Siguiente
+              </Button>
+            </div>
+          ) : null}
         </section>
       ) : null}
     </div>

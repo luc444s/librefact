@@ -23,15 +23,15 @@ export const configuracionKeys = {
   certificate: ["configuracion", "certificate"] as const,
   greCredentials: (environment: GreCredentialEnvironment) =>
     ["configuracion", "gre-credentials", environment] as const,
-  nubefactCredentials: ["configuracion", "nubefact-compatible"] as const,
+  nubefactCredentials: (page: number) => ["configuracion", "nubefact-compatible", page] as const,
 };
 
 export async function listDocumentSeries(): Promise<DocumentSeries[]> {
   return apiRequest(`${CONFIGURACION_BASE}/billing/document-series`);
 }
 
-export async function getNubefactCredentials(): Promise<NubefactCredentialState> {
-  return apiRequest(NUBEFACT_COMPAT_BASE);
+export async function getNubefactCredentials(page: number): Promise<NubefactCredentialState> {
+  return apiRequest(`${NUBEFACT_COMPAT_BASE}?page=${page}`);
 }
 
 export async function createNubefactCredential(
