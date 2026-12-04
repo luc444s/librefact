@@ -18,7 +18,7 @@ from plugins.gre.backend.models import GreDocument, GreSeries
 from plugins.gre.backend.services import adapter_client, artifacts, preflight
 from plugins.fiscal_queue.backend.services import queue as fiscal_queue
 
-SERIES_PATTERN = re.compile(r"^[TV][0-9]{3}$")
+SERIES_PATTERN = re.compile(r"^[TV][A-Z0-9]{3}$")
 SENT_TRANSPORT_STATES = ("SENT", "TIMEOUT", "RECONCILING", "DELIVERED", "TRANSPORT_ERROR")
 FINAL_TAX_STATES = ("ACCEPTED", "ACCEPTED_WITH_OBSERVATIONS", "REJECTED")
 GRE31_INDICATORS = {
@@ -30,6 +30,8 @@ GRE31_INDICATORS = {
     "SUNAT_Envio_IndicadorPagadorFlete_Subcontratador",
     "SUNAT_Envio_IndicadorPagadorFlete_Tercero",
     "SUNAT_Envio_IndicadorTrasladoTotal",
+    "SUNAT_Envio_IndicadorTrasladoVehiculoM1L",
+    "SUNAT_Envio_IndicadorVehiculoConductoresTransp",
 }
 PAYER_PREFIX = "SUNAT_Envio_IndicadorPagadorFlete_"
 SUBCONTRACT_INDICATOR = "SUNAT_Envio_IndicadorTrasporteSubcontratado"
@@ -60,7 +62,7 @@ def _validate_payload(request: dict) -> None:
     if document_type not in ("09", "31"):
         raise ValueError("El tipo de guía debe ser 09 o 31")
     if SERIES_PATTERN.match(series) is None:
-        raise ValueError("La serie GRE debe tener el formato T### o V###")
+        raise ValueError("La serie GRE debe tener cuatro caracteres y empezar con T o V")
     if document_type == "09" and not series.startswith("T"):
         raise ValueError("El tipo 09 requiere una serie T###")
     if document_type == "31" and not series.startswith("V"):

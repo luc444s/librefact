@@ -1,0 +1,41 @@
+openapi: 3.1.0
+info: {title: LibreFact API compatible con Nubefact, version: 0.1.0}
+paths:
+  /api/v1/{integration_uuid}:
+    post:
+      summary: Ejecuta una de las cinco operaciones Nubefact compatibles
+      parameters:
+        - {name: integration_uuid, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: Authorization, in: header, required: true, schema: {type: string}, example: 'Token token="selector.secret"'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - {$ref: '#/components/schemas/GenerarComprobante'}
+                - {$ref: '#/components/schemas/ConsultarComprobante'}
+                - {$ref: '#/components/schemas/GenerarAnulacion'}
+                - {$ref: '#/components/schemas/ConsultarAnulacion'}
+                - {$ref: '#/components/schemas/GenerarGuia'}
+      responses:
+        '200': {description: Respuesta compatible Nubefact}
+        '401': {description: Ruta o token inválido}
+        '409': {description: Conflicto de identidad fiscal}
+        '422': {description: 'Error compatible, con clave superior errors'}
+        '429': {description: Límite persistente excedido}
+components:
+  schemas:
+    Identity:
+      type: object
+      required: [operacion, tipo_de_comprobante, serie, numero]
+      properties:
+        operacion: {type: string}
+        tipo_de_comprobante: {type: integer}
+        serie: {type: string, minLength: 4, maxLength: 4}
+        numero: {type: integer, minimum: 1}
+    GenerarComprobante: {allOf: [{$ref: '#/components/schemas/Identity'}, {type: object, properties: {operacion: {const: generar_comprobante}}}]}
+    ConsultarComprobante: {allOf: [{$ref: '#/components/schemas/Identity'}, {type: object, properties: {operacion: {const: consultar_comprobante}}}]}
+    GenerarAnulacion: {allOf: [{$ref: '#/components/schemas/Identity'}, {type: object, properties: {operacion: {const: generar_anulacion}, motivo: {type: string}}}]}
+    ConsultarAnulacion: {allOf: [{$ref: '#/components/schemas/Identity'}, {type: object, properties: {operacion: {const: consultar_anulacion}}}]}
+    GenerarGuia: {allOf: [{$ref: '#/components/schemas/Identity'}, {type: object, properties: {operacion: {const: generar_guia}, tipo_de_comprobante: {enum: [7, 8]}, items: {type: array, minItems: 1}}}]}

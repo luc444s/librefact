@@ -8,6 +8,7 @@ use Librefact\GreenterAdapter\Http\CertificateEndpoint;
 use Librefact\GreenterAdapter\Http\EmitDocumentEndpoint;
 use Librefact\GreenterAdapter\Http\GreCredentialEndpoint;
 use Librefact\GreenterAdapter\Http\GreDespatchEndpoint;
+use Librefact\GreenterAdapter\Http\FiscalAnnulmentEndpoint;
 use Librefact\GreenterAdapter\Support\EnvFileLoader;
 use Librefact\GreenterAdapter\Support\RequestContext;
 
@@ -29,7 +30,10 @@ try {
     $isCertificatePath = $path === '/certificates/import' || strpos($path, '/certificates/') === 0;
     $isGreCredentialPath = strpos($path, '/gre-credentials/') === 0;
     $isGreDespatchPath = strpos($path, '/gre/despatches/') === 0;
-    if ($isCertificatePath) {
+    $isFiscalAnnulmentPath = strpos($path, '/fiscal-annulments/') === 0;
+    if ($isFiscalAnnulmentPath) {
+        $endpoint = new FiscalAnnulmentEndpoint();
+    } elseif ($isCertificatePath) {
         $endpoint = new CertificateEndpoint();
     } elseif ($isGreCredentialPath) {
         $endpoint = new GreCredentialEndpoint();

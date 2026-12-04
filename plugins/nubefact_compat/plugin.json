@@ -1,0 +1,12 @@
+{
+  "id": "nubefact_compat",
+  "name": "Compatibilidad Nubefact",
+  "version": "0.1.0",
+  "api_version": "1",
+  "requires": ["gre", "fiscal_annulments", "fiscal_queue"],
+  "backend_entrypoint": "backend.plugin:register",
+  "frontend_entrypoint": "frontend/register.ts",
+  "permissions": ["nubefact_compat.credentials.manage"],
+  "events": [],
+  "description": "API JSON Nubefact compatible, autenticada y aislada por tenant."
+}

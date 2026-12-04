@@ -7,6 +7,7 @@ import { Tabs } from "@systutor/shell/ui/tabs";
 
 import { CertificateSettings } from "../components/CertificateDialog";
 import { GreCredentialSettings } from "../components/GreCredentialSettings";
+import { NubefactCompatibleSettings } from "../components/NubefactCompatibleSettings";
 import { DocumentSeriesPage } from "./DocumentSeriesPage";
 
 export function ConfigurationPage() {
@@ -30,6 +31,13 @@ export function ConfigurationPage() {
       value: "gre-credentials",
       label: "Credenciales GRE",
       content: <GreCredentialSettings />,
+    });
+  }
+  if (permissions.includes("nubefact_compat.credentials.manage")) {
+    tabs.push({
+      value: "nubefact-compatible",
+      label: "API Nubefact-compatible",
+      content: <NubefactCompatibleSettings />,
     });
   }
 

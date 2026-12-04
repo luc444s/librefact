@@ -1,0 +1,12 @@
+{
+  "id": "fiscal_annulments",
+  "name": "Anulaciones fiscales RA/RC",
+  "version": "1.0.0",
+  "api_version": "1",
+  "requires": ["fiscal_queue"],
+  "backend_entrypoint": "backend.plugin:register",
+  "frontend_entrypoint": "frontend/register.ts",
+  "permissions": ["fiscal_annulments.documents.read", "fiscal_annulments.documents.manage"],
+  "events": [],
+  "description": "Comunicaciones de baja RA y anulaciones de boletas por RC."
+}

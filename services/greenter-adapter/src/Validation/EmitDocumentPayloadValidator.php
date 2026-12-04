@@ -25,11 +25,15 @@ final class EmitDocumentPayloadValidator
 
         $document = $this->section($payload, 'document', $errors);
         $documentType = null;
+        $reference = isset($payload['reference']) && is_array($payload['reference'])
+            ? $payload['reference']
+            : [];
+        $affectedDocumentType = (string) ($reference['document_type'] ?? '');
         if ($document !== null) {
             $documentType = $this->documentType($document, $errors);
             $this->requiredNonEmpty($document, 'document.serie', $errors);
             if ($documentType !== null && isset($document['serie']) && is_string($document['serie'])) {
-                $this->validateSerie($documentType, $document['serie'], $errors);
+                $this->validateSerie($documentType, $document['serie'], $affectedDocumentType, $errors);
             }
             $this->requiredNumber($document, 'document.number', 0.0, false, $errors);
             $this->requiredEquals($document, 'document.currency', 'PEN', $errors);
@@ -43,8 +47,10 @@ final class EmitDocumentPayloadValidator
         }
 
         $customer = $this->section($payload, 'customer', $errors);
+        $isBoletaNote = in_array($documentType, ['credit_note', 'debit_note'], true)
+            && $affectedDocumentType === '03';
         if ($customer !== null) {
-            if ($documentType === 'boleta') {
+            if ($documentType === 'boleta' || $isBoletaNote) {
                 $this->requiredEquals($customer, 'customer.document_type', '1', $errors);
                 $this->requiredDigits($customer, 'customer.document_number', 8, $errors);
             } else {
@@ -124,11 +130,29 @@ final class EmitDocumentPayloadValidator
     /**
      * @param array<int, array{field:string, message:string}> $errors
      */
-    private function validateSerie(string $documentType, string $serie, array &$errors): void
-    {
-        $pattern = $documentType === 'boleta' ? '/^B\d{3}$/' : (in_array($documentType, ['credit_note', 'debit_note'], true) ? '/^[A-Z0-9]{1,4}$/' : '/^F\d{3}$/');
+    private function validateSerie(
+        string $documentType,
+        string $serie,
+        string $affectedDocumentType,
+        array &$errors
+    ): void {
+        $pattern = $documentType === 'boleta'
+            ? '/^B\d{3}$/'
+            : (in_array($documentType, ['credit_note', 'debit_note'], true) ? '/^[A-Z0-9]{1,4}$/' : '/^F\d{3}$/');
         if (preg_match($pattern, $serie) !== 1) {
             $this->addError($errors, 'document.serie', 'document.serie has invalid format for ' . $documentType);
+            return;
+        }
+        if (in_array($documentType, ['credit_note', 'debit_note'], true)
+            && in_array($affectedDocumentType, ['01', '03'], true)) {
+            $expectedPrefix = $affectedDocumentType === '03' ? 'B' : 'F';
+            if (!str_starts_with($serie, $expectedPrefix)) {
+                $this->addError(
+                    $errors,
+                    'document.serie',
+                    'document.serie must start with ' . $expectedPrefix . ' for affected document type ' . $affectedDocumentType
+                );
+            }
         }
     }
 

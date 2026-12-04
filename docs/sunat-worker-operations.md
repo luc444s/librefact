@@ -13,6 +13,19 @@
 GRE es el único mecanismo con ticket implementado. Todo mecanismo futuro se
 considera `UNSUPPORTED` hasta tener job, executor y contrato no emisor.
 
+## Consulta CDR por entorno
+
+SUNAT publica `billConsultService` solo en producción. En beta no existe un
+servicio equivalente: una consulta posterior devuelve `UNKNOWN` con
+`CONSULT_UNAVAILABLE_IN_BETA`, no un rechazo fiscal. En beta la aceptación se
+prueba únicamente con el CDR devuelto por la emisión original. Un error HTTP,
+timeout o fallo de transporte nunca se convierte en `REJECTED`; permanece
+`UNKNOWN` y, si se agotan los intentos, termina en `MANUAL_REVIEW` sin
+reemisión.
+
+En producción la conciliación sí consulta `billConsultService` con la identidad
+fiscal original y solo una respuesta con CDR verificable puede cerrar el job.
+
 ## Endpoints y límites
 
 El bind predeterminado `127.0.0.1:9108` expone `GET /live`, `GET /ready` y

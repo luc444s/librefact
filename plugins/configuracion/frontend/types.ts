@@ -72,3 +72,42 @@ export type GreCredentialVerification = {
   ruc: string;
   expires_at?: string | null;
 };
+
+export type NubefactEnvironment = "BETA" | "PRODUCTION";
+
+export type NubefactIntegration = {
+  integration_uuid: string;
+  issuer_ruc: string;
+  environment: NubefactEnvironment;
+  enabled: boolean;
+  rate_limit_per_minute: number;
+  created_at: string;
+};
+
+export type NubefactTokenMetadata = {
+  token_id: string;
+  label: string | null;
+  selector: string;
+  created_at: string;
+  last_used_at: string | null;
+  revoked_at: string | null;
+};
+
+export type NubefactCredentialState = {
+  configured: boolean;
+  integration: NubefactIntegration | null;
+  tokens: NubefactTokenMetadata[];
+};
+
+export type NubefactCredentialCreate = {
+  issuer_ruc: string;
+  environment: NubefactEnvironment;
+  label: string | null;
+  rate_limit_per_minute: number;
+};
+
+export type NubefactCredentialCreated = {
+  integration_uuid: string;
+  token: string;
+  token_id: string;
+};

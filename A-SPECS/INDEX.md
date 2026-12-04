@@ -49,6 +49,7 @@ de 0059, 0061 y 0062 esté preparado. Por eso el orden de trabajo es
 | 0059 | Dominio + transporte GRE Remitente `09` | ✅ | Implementación local + sandbox Nubefact; `SANDBOX_VALIDATED` | Ninguna |
 | 0063 | Centro de ventas unificado con modo dinámico conmutable | 📝 | A.SPEC en `A-SPECS/0063-centro-ventas-modo-dinamico.md` | Implementar |
 | 0065 | Ciclo de vida OAuth2 de SUNAT para GRE: caché cifrada, single-flight, verify real, reintento 401 idempotente y pestaña de configuración | 🟡 | Implementación local + tests PHP/Python/TS; pendiente de commit | Revisar diff y commitear |
+| 0071 | API pública compatible con Nubefact por tenant | 🟡 | Suites locales completas + factura pública SUNAT BETA aceptada/CDR válido; pendiente de commit | Revisar diff y commitear |
 
 > **Estado del worktree:** 0065 está implementada y verificada localmente en el
 > worktree, pendiente de revisión y commit. Los siguientes cortes deben partir
@@ -101,6 +102,8 @@ Reglas para estos cortes:
 
 ### Fase C — Cierre fiscal restante
 
+- [📝] [0069 — Plan del submódulo fiscal de anulaciones](0069-plan-fiscal-annulments.md) → blueprint en `docs/fiscal-annulments-plan.md`; no implementa runtime. Requiere validar normativa vigente y capacidad de tickets RA/RC en SUNAT BETA antes de los cortes de implementación.
+- [📝] [0070 — Implementar anulaciones fiscales RA y RC](0070-implementar-anulaciones-fiscales-ra-rc.md) → MVP backend end-to-end sobre Greenter, `fiscal_jobs` y worker Rust existentes; producción bloqueada hasta evidencia BETA.
 - [ ] Resumen diario / transporte de boletas cuando la normativa lo exija.
 - [ ] Baja, contingencia y GRE por evento (hoy `UNSUPPORTED` en la matriz).
 - [ ] Documentar operación y rollback de cada artefacto fiscal.

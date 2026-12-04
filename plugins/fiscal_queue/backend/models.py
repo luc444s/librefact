@@ -35,8 +35,10 @@ JOB_TYPES = (
     "DEBIT_NOTE_RECONCILIATION",
     "INVOICE_RECONCILIATION",
     "RECEIPT_RECONCILIATION",
+    "ANNULMENT_TICKET_STATUS",
+    "EXTERNAL_DOCUMENT_RECONCILIATION",
 )
-ENTITY_TYPES = ("GRE_DOCUMENT", "CREDIT_NOTE", "DEBIT_NOTE", "FISCAL_EMISSION")
+ENTITY_TYPES = ("GRE_DOCUMENT", "CREDIT_NOTE", "DEBIT_NOTE", "FISCAL_EMISSION", "FISCAL_ANNULMENT", "NUBEFACT_REQUEST")
 DEFAULT_MAX_ATTEMPTS = 8
 GRE_PRIORITY = 100
 NOTE_PRIORITY = 10
@@ -88,12 +90,13 @@ class FiscalJob(Base):
         CheckConstraint(
             "job_type IN ('GRE_TICKET_STATUS', 'CREDIT_NOTE_RECONCILIATION', "
             "'DEBIT_NOTE_RECONCILIATION', 'INVOICE_RECONCILIATION', "
-            "'RECEIPT_RECONCILIATION')",
+            "'RECEIPT_RECONCILIATION', 'ANNULMENT_TICKET_STATUS', "
+            "'EXTERNAL_DOCUMENT_RECONCILIATION')",
             name="ck_fiscal_jobs_type",
         ),
         CheckConstraint(
             "entity_type IN ('GRE_DOCUMENT', 'CREDIT_NOTE', 'DEBIT_NOTE', "
-            "'FISCAL_EMISSION')",
+            "'FISCAL_EMISSION', 'FISCAL_ANNULMENT', 'NUBEFACT_REQUEST')",
             name="ck_fiscal_jobs_entity_type",
         ),
         CheckConstraint(
@@ -101,7 +104,8 @@ class FiscalJob(Base):
             name="ck_fiscal_jobs_environment",
         ),
         CheckConstraint(
-            "issuer_ruc ~ '^[0-9]{11}$'",
+            "length(issuer_ruc) = 11 AND "
+            "issuer_ruc >= '00000000000' AND issuer_ruc <= '99999999999'",
             name="ck_fiscal_jobs_issuer_ruc",
         ),
         CheckConstraint("attempt_count >= 0", name="ck_fiscal_jobs_attempts"),

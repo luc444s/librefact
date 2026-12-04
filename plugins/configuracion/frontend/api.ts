@@ -10,19 +10,41 @@ import type {
   GreCredentialMetadata,
   GreCredentialVerification,
   GreCredentialWritePayload,
+  NubefactCredentialCreate,
+  NubefactCredentialCreated,
+  NubefactCredentialState,
 } from "./types";
 
 const CONFIGURACION_BASE = "/api/v1/plugins/configuracion";
+const NUBEFACT_COMPAT_BASE = "/api/v1/plugins/nubefact_compat/credentials";
 
 export const configuracionKeys = {
   documentSeries: ["configuracion", "document-series"] as const,
   certificate: ["configuracion", "certificate"] as const,
   greCredentials: (environment: GreCredentialEnvironment) =>
     ["configuracion", "gre-credentials", environment] as const,
+  nubefactCredentials: ["configuracion", "nubefact-compatible"] as const,
 };
 
 export async function listDocumentSeries(): Promise<DocumentSeries[]> {
   return apiRequest(`${CONFIGURACION_BASE}/billing/document-series`);
+}
+
+export async function getNubefactCredentials(): Promise<NubefactCredentialState> {
+  return apiRequest(NUBEFACT_COMPAT_BASE);
+}
+
+export async function createNubefactCredential(
+  payload: NubefactCredentialCreate,
+): Promise<NubefactCredentialCreated> {
+  return apiRequest(NUBEFACT_COMPAT_BASE, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function revokeNubefactCredential(tokenId: string): Promise<void> {
+  await apiRequest(`${NUBEFACT_COMPAT_BASE}/${tokenId}`, { method: "DELETE" });
 }
 
 export async function createDocumentSeries(payload: DocumentSeriesCreatePayload): Promise<DocumentSeries> {

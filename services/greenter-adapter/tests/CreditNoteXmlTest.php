@@ -23,6 +23,19 @@ final class CreditNoteXmlTest extends TestCase {
     self::assertStringContainsString('23.60',$xml);
   }
 
+  public function testBuildsCreditNoteAgainstBoletaWithDniCustomer(): void {
+    $p=$this->payload();
+    $p['document']['serie']='B001';
+    $p['customer']=['document_type'=>'1','document_number'=>'20203030','legal_name'=>'PERSONA BOLETA'];
+    $xml=(new CreditNoteXmlGenerator())->generate(
+      (new EmitDocumentRequestMapper())->fromPayload($p),
+      ['document_type'=>'03','serie'=>'B001','number'=>7,'reason_code'=>'01','reason'=>'ANULACION BOLETA']
+    );
+    self::assertStringContainsString('B001-7',$xml);
+    self::assertStringContainsString('>03<',$xml);
+    self::assertStringContainsString('20203030',$xml);
+  }
+
   public function testCarriesInstallmentsForReason13(): void {
     $p=$this->payload();
     $p['totals']=['taxable'=>0,'igv'=>0,'total'=>0];

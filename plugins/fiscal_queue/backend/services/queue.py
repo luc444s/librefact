@@ -23,10 +23,14 @@ CREDIT_NOTE_JOB = "CREDIT_NOTE_RECONCILIATION"
 DEBIT_NOTE_JOB = "DEBIT_NOTE_RECONCILIATION"
 INVOICE_JOB = "INVOICE_RECONCILIATION"
 RECEIPT_JOB = "RECEIPT_RECONCILIATION"
+ANNULMENT_TICKET_JOB = "ANNULMENT_TICKET_STATUS"
+EXTERNAL_DOCUMENT_JOB = "EXTERNAL_DOCUMENT_RECONCILIATION"
 GRE_ENTITY = "GRE_DOCUMENT"
 CREDIT_NOTE_ENTITY = "CREDIT_NOTE"
 DEBIT_NOTE_ENTITY = "DEBIT_NOTE"
 EMISSION_ENTITY = "FISCAL_EMISSION"
+ANNULMENT_ENTITY = "FISCAL_ANNULMENT"
+EXTERNAL_DOCUMENT_ENTITY = "NUBEFACT_REQUEST"
 
 
 class QueueError(ValueError):
@@ -160,6 +164,17 @@ def enqueue_gre_ticket(db: Session, document: Any) -> FiscalJob:
     )
 
 
+def enqueue_annulment_ticket(db: Session, annulment: Any) -> FiscalJob:
+    if not annulment.ticket or not annulment.xml_hash:
+        raise QueueError("Ticket y hash XML son obligatorios para consultar una anulación")
+    return enqueue(db, tenant_id=annulment.tenant_id, environment=annulment.environment,
+        issuer_ruc=annulment.issuer_ruc, job_type=ANNULMENT_TICKET_JOB,
+        entity_type=ANNULMENT_ENTITY, entity_id=annulment.id,
+        payload={"annulment_id": annulment.id, "expected_ticket": annulment.ticket,
+                 "expected_xml_hash": annulment.xml_hash}, priority=GRE_PRIORITY,
+        correlation_id=annulment.correlation_id)
+
+
 def enqueue_note_reconciliation(
     db: Session,
     *,
@@ -218,6 +233,18 @@ def enqueue_emission_reconciliation(db: Session, emission: Any) -> FiscalJob:
         },
         priority=NOTE_PRIORITY,
     )
+
+
+def enqueue_external_document_reconciliation(db: Session, record: Any) -> FiscalJob:
+    """Consult an ambiguous public-API document; payload intentionally has no emit instruction."""
+    if record.tax_status != "UNKNOWN" or not record.adapter_payload_json:
+        raise QueueError("Solo se concilian documentos externos UNKNOWN con payload persistido")
+    return enqueue(db, tenant_id=record.tenant_id, environment=record.environment,
+        issuer_ruc=record.issuer_ruc, job_type=EXTERNAL_DOCUMENT_JOB,
+        entity_type=EXTERNAL_DOCUMENT_ENTITY, entity_id=record.id,
+        payload={"request_id": record.id, "expected_payload_hash": record.payload_hash,
+                 "sunat_type": record.sunat_type, "series": record.series, "number": record.number},
+        priority=NOTE_PRIORITY)
 
 
 def get_job(db: Session, job_id: str) -> FiscalJob | None:

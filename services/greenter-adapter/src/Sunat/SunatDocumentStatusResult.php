@@ -60,27 +60,29 @@ final class SunatDocumentStatusResult
         $cdr = $result->getCdrResponse();
         $error = $result->getError();
 
-        $cdrCode = $cdr ? $cdr->getCode() : $result->getCode();
-        $description = $cdr ? $cdr->getDescription() : $result->getMessage();
+        // A fiscal rejection is proven only by a CDR with a non-zero response
+        // code. Transport, HTTP, timeout and consultation errors are unknown.
+        $cdrCode = $cdr ? $cdr->getCode() : null;
+        $description = $cdr ? $cdr->getDescription() : null;
         $notes = $cdr ? ($cdr->getNotes() ?: []) : [];
         $cdrZip = $result->getCdrZip();
         $errorCode = $error ? $error->getCode() : null;
         $errorMessage = $error ? $error->getMessage() : null;
 
-        $accepted = (string) $cdrCode === '0';
-        $hasStatus = $cdrCode !== null && $cdrCode !== '';
-
-        if ($accepted) {
-            $status = 'accepted';
-        } elseif ($errorCode !== null || ($hasStatus && !$result->isSuccess())) {
-            $status = 'rejected';
-        } else {
-            $status = 'unknown';
+        if ($errorCode === null && !$result->isSuccess() && $result->getCode() !== null) {
+            $errorCode = $result->getCode();
+            $errorMessage = $result->getMessage();
         }
 
+        $accepted = (string) $cdrCode === '0';
+        $rejected = $cdr !== null
+            && $cdrCode !== null
+            && $cdrCode !== ''
+            && !$accepted;
+
         return new self(
-            $accepted || ($result->isSuccess() === true && $hasStatus),
-            $status,
+            $accepted,
+            $accepted ? 'accepted' : ($rejected ? 'rejected' : 'unknown'),
             $cdrCode,
             $description,
             $notes,
@@ -88,6 +90,11 @@ final class SunatDocumentStatusResult
             $errorCode,
             $errorMessage
         );
+    }
+
+    public static function unavailable(string $errorCode, string $errorMessage): self
+    {
+        return new self(false, 'unknown', null, null, [], null, $errorCode, $errorMessage);
     }
 
     public function success(): bool

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Librefact\GreenterAdapter\Http;
 
+use Greenter\Ws\Services\SunatEndpoints;
 use Librefact\GreenterAdapter\Certificate\SigningMaterialResolver;
 use Librefact\GreenterAdapter\CreditNote\CreditNoteXmlGenerator;
 use Librefact\GreenterAdapter\DebitNote\DebitNoteXmlGenerator;
@@ -204,7 +205,7 @@ final class EmitDocumentEndpoint
         } catch (\Throwable $e) {
             return $this->invalidSignedXml('XML_SIGNATURE_OR_IDENTITY_INVALID', $e->getMessage());
         }
-        $envError = $this->betaEnvironmentError();
+        $envError = $this->environmentError();
         if ($envError !== null) {
             return $envError;
         }
@@ -212,7 +213,7 @@ final class EmitDocumentEndpoint
         $ruc = (string) $payload['issuer']['ruc'];
         try {
             $material = $this->resolveSigningMaterial($ruc);
-            $credentials = new SunatSubmissionCredentials($ruc, $material['sol_user'], $material['sol_password']);
+            $credentials = new SunatSubmissionCredentials($ruc, $material['sol_user'], $material['sol_password'], $this->submissionEndpoint());
             $result = $this->sender()->sendSignedInvoice($this->submissionFilename($payload, $document), $xml, $credentials);
         } catch (\Throwable $e) {
             return ['status_code' => 500, 'body' => ['success' => false, 'status' => 'error', 'provider' => 'PE_SUNAT_GREENTER', 'document' => $this->documentIdentity($document), 'errors' => [['code' => 'SEND_ERROR', 'message' => $e->getMessage()]]]];
@@ -284,7 +285,7 @@ final class EmitDocumentEndpoint
             ];
         }
 
-        $envError = $this->betaEnvironmentError();
+        $envError = $this->environmentError();
         if ($envError !== null) {
             return $envError;
         }
@@ -307,7 +308,7 @@ final class EmitDocumentEndpoint
         }
 
         try {
-            $credentials = new SunatSubmissionCredentials($ruc, $material['sol_user'], $material['sol_password']);
+            $credentials = new SunatSubmissionCredentials($ruc, $material['sol_user'], $material['sol_password'], $this->submissionEndpoint());
             $result = $this->consultant()->consult(
                 $ruc,
                 $this->documentTypeCode((string) ($document['type'] ?? '')),
@@ -365,7 +366,7 @@ final class EmitDocumentEndpoint
      */
     private function executeFullPipeline(array $payload, array $document): array
     {
-        $envError = $this->betaEnvironmentError();
+        $envError = $this->environmentError();
         if ($envError !== null) {
             return $envError;
         }
@@ -376,7 +377,7 @@ final class EmitDocumentEndpoint
             $ruc = (string) ($payload['issuer']['ruc'] ?? '');
             $material = $this->resolveSigningMaterial($ruc);
 
-            $credentials = new SunatSubmissionCredentials($ruc, $material['sol_user'], $material['sol_password']);
+            $credentials = new SunatSubmissionCredentials($ruc, $material['sol_user'], $material['sol_password'], $this->submissionEndpoint());
             $result = $this->sender()->sendSignedInvoice(
                 $this->submissionFilename($payload, $document),
                 $signed['xml'],
@@ -477,25 +478,83 @@ final class EmitDocumentEndpoint
     /**
      * @return array{status_code:int, body:array<string, mixed>}|null
      */
-    private function betaEnvironmentError(): ?array
+    private function environmentError(): ?array
     {
         $envFile = getenv('LIBREFACT_SUNAT_ENV_FILE') ?: '/app/.env.sunat';
         EnvFileLoader::load($envFile);
 
-        $env = strtolower(getenv('LIBREFACT_SUNAT_ENV') ?: 'beta');
-        if ($env === 'beta') {
-            return null;
+        $env = strtolower((string) (getenv('LIBREFACT_SUNAT_ENV') ?: 'beta'));
+        if (!in_array($env, ['beta', 'production'], true)) {
+            return [
+                'status_code' => 400,
+                'body' => [
+                    'success' => false,
+                    'status' => 'error',
+                    'provider' => 'PE_SUNAT_GREENTER',
+                    'errors' => [['code' => 'ENV_INVALID', 'message' => 'Entorno SUNAT no soportado.']],
+                ],
+            ];
+        }
+        if ($env === 'production' && getenv('LIBREFACT_ALLOW_PRODUCTION') !== '1') {
+            return [
+                'status_code' => 403,
+                'body' => [
+                    'success' => false,
+                    'status' => 'error',
+                    'provider' => 'PE_SUNAT_GREENTER',
+                    'errors' => [[
+                        'code' => 'PRODUCTION_NOT_ALLOWED',
+                        'message' => 'Producción requiere LIBREFACT_ALLOW_PRODUCTION=1 explícito.',
+                    ]],
+                ],
+            ];
         }
 
-        return [
-            'status_code' => 400,
-            'body' => [
-                'success' => false,
-                'status' => 'error',
-                'provider' => 'PE_SUNAT_GREENTER',
-                'errors' => [['code' => 'ENV_NOT_BETA', 'message' => 'Solo se permite entorno beta en esta fase.']],
-            ],
-        ];
+        $endpoint = (string) (getenv('LIBREFACT_SUNAT_ENDPOINT') ?: '');
+        if ($env === 'production' && stripos($endpoint, 'beta') !== false) {
+            return [
+                'status_code' => 403,
+                'body' => [
+                    'success' => false,
+                    'status' => 'error',
+                    'provider' => 'PE_SUNAT_GREENTER',
+                    'errors' => [[
+                        'code' => 'ENDPOINT_ENVIRONMENT_MISMATCH',
+                        'message' => 'El endpoint configurado es beta y el entorno es producción.',
+                    ]],
+                ],
+            ];
+        }
+        if ($env === 'beta' && $endpoint !== '' && stripos($endpoint, 'e-factura.sunat.gob.pe') !== false) {
+            return [
+                'status_code' => 403,
+                'body' => [
+                    'success' => false,
+                    'status' => 'error',
+                    'provider' => 'PE_SUNAT_GREENTER',
+                    'errors' => [[
+                        'code' => 'ENDPOINT_ENVIRONMENT_MISMATCH',
+                        'message' => 'El endpoint configurado es producción y el entorno es beta.',
+                    ]],
+                ],
+            ];
+        }
+
+        return null;
+    }
+
+    private function submissionEndpoint(): string
+    {
+        $configured = getenv('LIBREFACT_SUNAT_ENDPOINT');
+        if (is_string($configured) && $configured !== '') {
+            return $configured;
+        }
+
+        $environment = strtolower((string) (getenv('LIBREFACT_SUNAT_ENV') ?: 'beta'));
+
+        return $environment === 'production'
+            ? SunatEndpoints::FE_PRODUCCION
+            : SunatEndpoints::FE_BETA;
     }
 
     private function sender(): object

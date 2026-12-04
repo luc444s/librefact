@@ -35,6 +35,15 @@ final class SunatDocumentConsultant
         int $number,
         SunatSubmissionCredentials $credentials
     ): SunatDocumentStatusResult {
+        if ($this->service === null && $this->isBeta()) {
+            // SUNAT publishes billConsultService only for production. Do not
+            // invent a beta capability or turn the HTTP 404 into a rejection.
+            return SunatDocumentStatusResult::unavailable(
+                'CONSULT_UNAVAILABLE_IN_BETA',
+                'SUNAT no publica billConsultService en beta; la aceptación debe provenir del CDR de emisión.'
+            );
+        }
+
         $service = $this->service($credentials);
 
         $result = $service->getStatusCdr($ruc, $documentType, $serie, $number);
@@ -47,6 +56,11 @@ final class SunatDocumentConsultant
         }
 
         return SunatDocumentStatusResult::fromStatusCdrResult($result);
+    }
+
+    private function isBeta(): bool
+    {
+        return strtolower((string) (getenv('LIBREFACT_SUNAT_ENV') ?: 'beta')) === 'beta';
     }
 
     private function service(SunatSubmissionCredentials $credentials): object
