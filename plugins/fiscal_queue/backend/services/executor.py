@@ -237,8 +237,6 @@ def execute(db: Session, *, job: FiscalJob, instance_id: str) -> ExecutionOutcom
             return _execute_debit_note(db, job)
         if job.job_type in (queue.INVOICE_JOB, queue.RECEIPT_JOB):
             return _execute_emission(db, job)
-        if job.job_type == queue.EXTERNAL_DOCUMENT_JOB:
-            return _execute_external_document(db, job)
         return _outcome(job, "manual_review", "UNSUPPORTED_JOB_TYPE")
     except LeaseError:
         raise
@@ -305,29 +303,4 @@ def _execute_emission(db: Session, job: FiscalJob) -> ExecutionOutcome:
         return _outcome(job, "completed", "SUNAT_ACCEPTED")
     if emission.status == "REJECTED":
         return _outcome(job, "completed", "SUNAT_REJECTED")
-    return _outcome(job, "retry", "SUNAT_INCONCLUSIVE")
-
-
-def _execute_external_document(db: Session, job: FiscalJob) -> ExecutionOutcome:
-    from plugins.nubefact_compat.backend.models import NubefactRequest
-    from plugins.nubefact_compat.backend.services import adapter_client, orchestrator
-    payload = _payload(job)
-    record = db.scalar(select(NubefactRequest).where(NubefactRequest.id == str(payload.get("request_id") or job.entity_id),
-        NubefactRequest.tenant_id == job.tenant_id).with_for_update())
-    if record is None: return _outcome(job, "manual_review", "EXTERNAL_DOCUMENT_NOT_FOUND")
-    if (record.environment != job.environment or record.issuer_ruc != job.issuer_ruc
-            or record.payload_hash != payload.get("expected_payload_hash")
-            or record.sunat_type != payload.get("sunat_type") or record.series != payload.get("series")
-            or record.number != int(payload.get("number", -1))):
-        return _outcome(job, "manual_review", "EXTERNAL_DOCUMENT_IDENTITY_MISMATCH")
-    if record.tax_status in ("ACCEPTED", "ACCEPTED_WITH_OBSERVATIONS", "REJECTED"):
-        return _outcome(job, "completed", "ALREADY_FINAL")
-    if record.tax_status != "UNKNOWN" or not record.adapter_payload_json:
-        return _outcome(job, "manual_review", "EXTERNAL_DOCUMENT_UNEXPECTED_STATUS")
-    # status() is the consultation endpoint. emit() is deliberately unreachable here.
-    result = adapter_client.status(json.loads(record.adapter_payload_json))
-    data = json.loads(record.payload_json)
-    orchestrator._apply(record, data, result)
-    if record.tax_status in ("ACCEPTED", "ACCEPTED_WITH_OBSERVATIONS", "REJECTED"):
-        return _outcome(job, "completed", "SUNAT_" + record.tax_status)
     return _outcome(job, "retry", "SUNAT_INCONCLUSIVE")

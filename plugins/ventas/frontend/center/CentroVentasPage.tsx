@@ -34,7 +34,6 @@ import {
 } from "./feed";
 import type { SalesDocumentType, SalesOrder } from "../types";
 import type { FiscalEmission } from "../../facturacion/frontend/api";
-import type { NubefactDocument } from "../../../nubefact_compat/frontend/api";
 
 const EMPTY_PERMISSIONS: string[] = [];
 const PAGE_SIZE = 18;
@@ -208,17 +207,13 @@ export function CentroVentasPage() {
   );
   const canReadGre = Boolean(greDetailRoute);
   const canManageGre = Boolean(greNewRoute) && permissions.includes("gre.despatch.manage");
-  const canReadExternal = permissions.includes("nubefact_compat.credentials.manage");
   const GreDetailComponent = greDetailRoute?.component as EmbeddedGreComponent | undefined;
   const GreNewComponent = greNewRoute?.component as EmbeddedGreComponent | undefined;
   const configurationRoute = pluginRuntime.routes.find(
     (route) => route.pluginId === "configuracion" && route.path === "configuracion/facturacion",
   );
 
-  const { docs, isLoading, error } = useUnifiedFeed({
-    includeGre: canReadGre,
-    includeExternal: canReadExternal,
-  });
+  const { docs, isLoading, error } = useUnifiedFeed({ includeGre: canReadGre });
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -231,7 +226,6 @@ export function CentroVentasPage() {
   const [activeCreditEmission, setActiveCreditEmission] = useState<FiscalEmission | null>(null);
   const [activeDebitEmission, setActiveDebitEmission] = useState<FiscalEmission | null>(null);
   const [activeGreId, setActiveGreId] = useState<string | null>(null);
-  const [activeExternal, setActiveExternal] = useState<NubefactDocument | null>(null);
   const [isGreNewOpen, setIsGreNewOpen] = useState(false);
   const [viewMode, setViewMode] = useState<FeedViewMode>(() => {
     if (typeof window === "undefined") return "cards";
@@ -333,10 +327,6 @@ export function CentroVentasPage() {
   function openDoc(doc: UnifiedDoc) {
     setSelectedId(doc.id);
 
-    if (doc.external) {
-      setActiveExternal(doc.external);
-      return;
-    }
     if (doc.note) {
       if (!doc.emission) return;
       if (doc.note.kind === "credit") {
@@ -623,60 +613,6 @@ export function CentroVentasPage() {
         zIndexClassName="z-[990]"
       >
         {GreNewComponent ? <GreNewComponent embedded /> : null}
-      </Dialog>
-
-      <Dialog
-        open={activeExternal !== null}
-        title={
-          activeExternal
-            ? `${activeExternal.series}-${activeExternal.number}`
-            : "Documento externo"
-        }
-        description={
-          activeExternal
-            ? `Documento recibido por API Nubefact-compatible · ${activeExternal.environment}`
-            : undefined
-        }
-        onClose={() => setActiveExternal(null)}
-        maxWidthClassName="max-w-2xl"
-        zIndexClassName="z-[990]"
-      >
-        {activeExternal ? (
-          <dl className="grid gap-3 text-sm sm:grid-cols-2">
-            <div>
-              <dt className="text-xs uppercase text-muted-foreground">Cliente</dt>
-              <dd>{activeExternal.client_name || "—"}</dd>
-            </div>
-            <div>
-              <dt className="text-xs uppercase text-muted-foreground">Documento cliente</dt>
-              <dd>{activeExternal.client_document || "—"}</dd>
-            </div>
-            <div>
-              <dt className="text-xs uppercase text-muted-foreground">Total</dt>
-              <dd>{formatAmount(activeExternal.currency, Number(activeExternal.total ?? 0))}</dd>
-            </div>
-            <div>
-              <dt className="text-xs uppercase text-muted-foreground">Estado</dt>
-              <dd>{activeExternal.anulado ? "Anulada" : activeExternal.status}</dd>
-            </div>
-            <div>
-              <dt className="text-xs uppercase text-muted-foreground">Código SUNAT</dt>
-              <dd>{activeExternal.cdr_code ?? "—"}</dd>
-            </div>
-            <div>
-              <dt className="text-xs uppercase text-muted-foreground">Descripción SUNAT</dt>
-              <dd>{activeExternal.cdr_description ?? "—"}</dd>
-            </div>
-            <div>
-              <dt className="text-xs uppercase text-muted-foreground">Fecha de emisión</dt>
-              <dd>{activeExternal.issue_date ?? "—"}</dd>
-            </div>
-            <div>
-              <dt className="text-xs uppercase text-muted-foreground">Actualizado</dt>
-              <dd>{formatRelativeTime(activeExternal.updated_at)}</dd>
-            </div>
-          </dl>
-        ) : null}
       </Dialog>
     </>
   );

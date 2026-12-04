@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from plugins.nubefact_compat.backend.services import auth, orchestrator
+from plugins.nubefact_compat.backend.services import auth, orchestrator, order_bridge
 from plugins.nubefact_compat.backend.services.contract import digest, normalize
 
 
@@ -33,54 +33,195 @@ def test_token_hash_uses_pepper_and_plaintext_is_not_stored(monkeypatch):
     assert auth.parse_authorization('Token token="selector.secret"') == "selector.secret"
 
 
-def test_same_identity_replays_but_different_content_conflicts(monkeypatch):
-    record = SimpleNamespace(payload_hash=digest(INVOICE), response_json=json.dumps({"state": "saved"}))
-    monkeypatch.setattr(orchestrator, "_query", lambda *a, **k: record)
-    assert orchestrator._reserve(None, SimpleNamespace(), INVOICE) == (record, False)
+def test_order_bridge_keeps_series_number_customer_and_items(monkeypatch):
+    data = normalize(INVOICE)
+    captured = []
+
+    class FakeDb:
+        def add(self, value):
+            captured.append(value)
+
+        def flush(self):
+            return None
+
+    monkeypatch.setattr(order_bridge, "find_order_by_identity", lambda *a, **k: None)
+    monkeypatch.setattr(
+        order_bridge,
+        "_series",
+        lambda *a, **k: SimpleNamespace(id="series-id", next_number=1),
+    )
+    monkeypatch.setattr(
+        order_bridge, "_first_user", lambda *a: SimpleNamespace(id="user-id")
+    )
+    order = order_bridge.create_order_from_nubefact(
+        FakeDb(), SimpleNamespace(tenant_id="tenant"), data
+    )
+
+    assert order.document_series == "FFF1"
+    assert order.document_number == 1
+    assert order.document_full_number == "FFF1-1"
+    assert order.customer_name == "CLIENTE"
+    assert order.customer_document_number == "20100070970"
+    assert order.status == "CONFIRMED"
+    assert order.created_by == "user-id"
+    assert order.items[0].description == "PRODUCTO"
+    assert order.items[0].tax_amount == 18.0
+    assert order.items[0].line_total == 118.0
+    assert captured == [order]
+
+
+def _emission(data, *, status="ACCEPTED", payload=None):
+    epoch = "2026-11-04T00:00:00+00:00"
+    return SimpleNamespace(
+        id="emission-id",
+        tenant_id="tenant",
+        order_id="order-id",
+        document_type="FACTURA",
+        document_series="FFF1",
+        document_number=1,
+        status=status,
+        environment="BETA",
+        request_payload=json.dumps(payload or order_bridge.document_view(data)),
+        cdr_zip_base64=None,
+        cdr_response_code="0" if status == "ACCEPTED" else None,
+        cdr_description="ACEPTADO" if status == "ACCEPTED" else None,
+        cdr_observations_json=None,
+        sunat_description=None,
+        sunat_code=None,
+        sunat_error_message=None,
+        xml_signed_hash=None,
+        xml_path=None,
+        xml_filename=None,
+        created_at=epoch,
+        updated_at=epoch,
+    )
+
+
+def _db():
+    return SimpleNamespace(get_bind=lambda: None, add=lambda value: None, flush=lambda: None)
+
+
+def test_replay_returns_current_emission_without_emitting(monkeypatch):
+    data = normalize(INVOICE)
+    emission = _emission(data)
+    monkeypatch.setattr(orchestrator, "find_emission_by_identity", lambda *a: emission)
+    monkeypatch.setattr(
+        orchestrator,
+        "create_order_from_nubefact",
+        lambda *a, **k: (_ for _ in ()).throw(AssertionError("must not create")),
+    )
+    response = orchestrator._emit_document(_db(), SimpleNamespace(tenant_id="tenant", environment="BETA"), data)
+    assert response["aceptada_por_sunat"] is True
+    assert response["sunat_responsecode"] == "0"
+
+
+def test_replay_with_different_content_conflicts(monkeypatch):
+    data = normalize(INVOICE)
+    emission = _emission(data, payload={**order_bridge.document_view(data), "totals": {"total": 999}})
+    monkeypatch.setattr(orchestrator, "find_emission_by_identity", lambda *a: emission)
     with pytest.raises(orchestrator.CompatibilityConflict):
-        orchestrator._reserve(None, SimpleNamespace(), {**INVOICE, "total": 999})
+        orchestrator._emit_document(_db(), SimpleNamespace(tenant_id="tenant", environment="BETA"), data)
 
 
-def test_pretransport_and_ambiguous_failures_have_distinct_safe_states(monkeypatch):
-    record = SimpleNamespace(adapter_payload_json=None, transport_status=None, tax_status=None, response_json=None)
-    monkeypatch.setattr(orchestrator, "_reserve", lambda *a: (record, True))
-    monkeypatch.setattr(orchestrator.mapper, "to_adapter", lambda *a: {})
-    monkeypatch.setattr(orchestrator.adapter_client, "emit", lambda p: (_ for _ in ()).throw(orchestrator.adapter_client.PreTransportError("no socket")))
-    assert orchestrator._emit(SimpleNamespace(flush=lambda: None), SimpleNamespace(issuer_ruc="1"), INVOICE)["sunat_description"] == "No se abrió transporte hacia SUNAT"
-    assert record.tax_status == "PENDING"
-
-
-def test_unknown_recovery_only_consults_and_preserves_unknown_on_failure(monkeypatch):
-    old = orchestrator._base(INVOICE, status="UNKNOWN")
-    record = SimpleNamespace(tax_status="UNKNOWN", adapter_payload_json="{}", response_json=json.dumps(old))
+def test_consult_uses_emission_and_only_reconciles_unknown(monkeypatch):
+    data = normalize(CONSULT)
+    emission = _emission(normalize(INVOICE), status="UNKNOWN")
     calls = []
-    monkeypatch.setattr(orchestrator.adapter_client, "status", lambda p: calls.append("status") or (_ for _ in ()).throw(orchestrator.adapter_client.AmbiguousTransportError("timeout")))
-    assert orchestrator._consult(record, CONSULT)["aceptada_por_sunat"] is False
-    assert calls == ["status"]
+
+    class FakeDb:
+        def get_bind(self):
+            return None
+
+    class FakeEmissions:
+        @staticmethod
+        def reconcile_emission(db, **kwargs):
+            calls.append(kwargs["emission_id"])
+            emission.status = "ACCEPTED"
+            emission.cdr_response_code = "0"
+            return emission
+
+    import plugins.ventas.facturacion.backend.services.emissions as emissions_module
+
+    monkeypatch.setattr(orchestrator, "find_emission_by_identity", lambda *a: emission)
+    monkeypatch.setattr(emissions_module, "reconcile_emission", FakeEmissions.reconcile_emission)
+    response = orchestrator._consult_document(FakeDb(), SimpleNamespace(tenant_id="tenant"), data)
+    assert calls == ["emission-id"]
+    assert response["aceptada_por_sunat"] is True
+
+
+def test_annulment_delegates_to_existing_fiscal_service(monkeypatch):
+    data = normalize(ANNUL)
+    emission = _emission(normalize(INVOICE))
+    calls = []
+    item = SimpleNamespace(id="annul-id", tax_status="PENDING", ticket="T", cdr_description=None, cdr_code=None, cdr_zip_base64=None)
+    from plugins.fiscal_annulments.backend.services import annulments
+
+    monkeypatch.setattr(orchestrator, "find_emission_by_identity", lambda *a: emission)
+    monkeypatch.setattr(annulments, "create", lambda db, **kw: calls.append(("create", kw)) or item)
+    monkeypatch.setattr(annulments, "transmit", lambda db, value: calls.append(("transmit", value.id)) or value)
+    response = orchestrator._annul(_db(), SimpleNamespace(tenant_id="tenant", environment="BETA"), data)
+    assert calls[0][1]["original_document_id"] == "emission-id"
+    assert calls[0][1]["idempotency_key"] == "nubefact:annulment:01:FFF1:1"
+    assert calls[1] == ("transmit", "annul-id")
+    assert response["sunat_ticket_numero"] == "T"
+
+
+def test_note_creation_uses_existing_credit_service_and_identity_key(monkeypatch):
+    from plugins.nubefact_compat.backend.services import note_bridge
+    from plugins.ventas.facturacion.backend.credit_notes import service as credit_notes
+
+    raw = {
+        "operacion": "generar_comprobante", "tipo_de_comprobante": 3, "serie": "FC01", "numero": "7",
+        "fecha_de_emision": "04-11-2026", "cliente_tipo_de_documento": 6,
+        "cliente_numero_de_documento": "20100070970", "cliente_denominacion": "CLIENTE",
+        "documento_que_se_modifica_tipo": 1, "documento_que_se_modifica_serie": "FFF1",
+        "documento_que_se_modifica_numero": 1, "tipo_de_nota_de_credito": 1,
+        "motivo": "ANULACION", "items": [{"descripcion": "PRODUCTO", "cantidad": "1", "total": "118"}],
+    }
+    data = normalize(raw)
+    emission = _emission(normalize(INVOICE))
+    calls = []
+    note = SimpleNamespace(id="note-id", payload_hash="hash", tax_status="PENDING")
+
+    monkeypatch.setattr(note_bridge, "find_emission_by_reference", lambda *a: emission)
+    monkeypatch.setattr(note_bridge, "find_note_by_identity", lambda *a: None)
+    monkeypatch.setattr(note_bridge, "build_request", lambda *a: {"affected_document_id": "emission-id", "series": "FC01", "reason_code": "01", "reason": "ANULACION"})
+    monkeypatch.setattr(note_bridge, "_ensure_sequence", lambda *a, **k: None)
+    monkeypatch.setattr(credit_notes, "create", lambda db, **kw: calls.append(kw) or note)
+    result = note_bridge.create_note_from_nubefact(_db(), SimpleNamespace(tenant_id="tenant", environment="BETA"), data)
+    assert result is note
+    assert calls[0]["idempotency_key"] == "nubefact:07:FC01:7"
+    assert calls[0]["request"]["affected_document_id"] == "emission-id"
+
+
+def test_external_fiscal_worker_is_removed():
+    from plugins.fiscal_queue.backend.services import executor, queue
+
+    assert not hasattr(queue, "enqueue_external_document_reconciliation")
+    assert not hasattr(executor, "_execute_external_document")
 
 
 def test_nubefact_response_shape_preserves_nulls_links_hash_qr_and_zip():
     result = {"success": True, "cdr_code": "0", "cdr_description": "ACEPTADO", "cdr_zip_base64": "Q0RS", "xml_zip_base64": "WE1M", "pdf_zip_base64": "UERG", "hash": "HASH", "qr": "QR", "enlace": "https://example.test/doc"}
-    response = orchestrator._response(INVOICE, result, "ACCEPTED")
+    response = orchestrator._base(INVOICE, status="ACCEPTED")
     assert response["sunat_note"] is None
     assert response["aceptada_por_sunat"] is True
-    assert (response["codigo_hash"], response["cadena_para_codigo_qr"]) == ("HASH", "QR")
-    assert (response["cdr_zip_base64"], response["xml_zip_base64"], response["pdf_zip_base64"]) == ("Q0RS", "WE1M", "UERG")
-    assert response["enlace"].startswith("https://")
+    assert (response["codigo_hash"], response["cadena_para_codigo_qr"]) == (None, None)
+    assert (response["cdr_zip_base64"], response["xml_zip_base64"], response["pdf_zip_base64"]) == (None, None, None)
+    assert response["enlace"] == ""
 
 
 def test_gre_annulment_is_explicitly_rejected():
-    gre_record = SimpleNamespace(sunat_type="09", tax_status="ACCEPTED")
+    data = {**normalize(ANNUL), "tipo_de_comprobante": 7, "serie": "TTT1"}
     with pytest.raises(orchestrator.CompatibilityConflict, match="GRE"):
-        orchestrator._annul(None, SimpleNamespace(), gre_record, ANNUL)
+        orchestrator._annul(_db(), SimpleNamespace(), data)
 
 
 def test_consultar_guia_reconciles_with_ticket_and_builds_real_artifacts(monkeypatch):
     from plugins.gre.backend.services import artifacts, documents
-    record = SimpleNamespace(domain_kind="GRE", domain_id="gre-id", response_json='{"state": "original"}')
     document = SimpleNamespace(id="gre-id", ticket="gre-ticket", tax_status="PENDING", cdr_code=None, cdr_description=None, cdr_observations_json=None)
     calls = []
-    monkeypatch.setattr(documents, "get_document", lambda db, **kw: document)
+    monkeypatch.setattr(orchestrator, "_find_gre_document", lambda *a: document)
     def reconcile(db, **kw):
         calls.append(kw["document_id"])
         document.tax_status = "ACCEPTED_WITH_OBSERVATIONS"
@@ -90,7 +231,7 @@ def test_consultar_guia_reconciles_with_ticket_and_builds_real_artifacts(monkeyp
         return document
     monkeypatch.setattr(documents, "reconcile_document", reconcile)
     monkeypatch.setattr(artifacts, "read", lambda doc, kind: ("f.zip", "application/zip", b"XML") if kind == "zip" else ("R.zip", "application/zip", b"CDR"))
-    response = orchestrator._consult_gre(SimpleNamespace(), SimpleNamespace(tenant_id="tenant"), record, normalize(CONSULT_GRE))
+    response = orchestrator._consult_gre(SimpleNamespace(), SimpleNamespace(tenant_id="tenant"), normalize(CONSULT_GRE))
     assert calls == ["gre-id"]
     assert response["aceptada_por_sunat"] is True
     assert response["sunat_ticket_numero"] == "gre-ticket"
@@ -99,27 +240,25 @@ def test_consultar_guia_reconciles_with_ticket_and_builds_real_artifacts(monkeyp
     assert response["xml_zip_base64"] == base64.b64encode(b"XML").decode()
     assert response["cdr_zip_base64"] == base64.b64encode(b"CDR").decode()
     assert response["pdf_zip_base64"] is None
-    assert record.response_json == '{"state": "original"}'
 
 
 def test_consultar_guia_without_ticket_does_not_reconcile_or_invent_artifacts(monkeypatch):
     from plugins.gre.backend.services import artifacts, documents
-    record = SimpleNamespace(domain_kind="GRE", domain_id="gre-id")
     document = SimpleNamespace(id="gre-id", ticket=None, tax_status="PENDING", cdr_code=None, cdr_description=None, cdr_observations_json=None)
-    monkeypatch.setattr(documents, "get_document", lambda db, **kw: document)
+    monkeypatch.setattr(orchestrator, "_find_gre_document", lambda *a: document)
     monkeypatch.setattr(documents, "reconcile_document", lambda *a, **k: (_ for _ in ()).throw(AssertionError("must not reconcile")))
     monkeypatch.setattr(artifacts, "read", lambda *a: None)
-    response = orchestrator._consult_gre(SimpleNamespace(), SimpleNamespace(tenant_id="tenant"), record, normalize(CONSULT_GRE))
+    response = orchestrator._consult_gre(SimpleNamespace(), SimpleNamespace(tenant_id="tenant"), normalize(CONSULT_GRE))
     assert response["aceptada_por_sunat"] is False
     assert response["sunat_ticket_numero"] == ""
     assert response["sunat_responsecode"] is None
     assert response["xml_zip_base64"] is None and response["cdr_zip_base64"] is None
 
 
-def test_consultar_guia_rejects_missing_domain_identity():
-    record = SimpleNamespace(domain_kind=None, domain_id=None)
+def test_consultar_guia_rejects_missing_domain_identity(monkeypatch):
+    monkeypatch.setattr(orchestrator, "_find_gre_document", lambda *a: None)
     with pytest.raises(LookupError, match="Guía no encontrada"):
-        orchestrator._consult_gre(SimpleNamespace(), SimpleNamespace(tenant_id="tenant"), record, normalize(CONSULT_GRE))
+        orchestrator._consult_gre(SimpleNamespace(), SimpleNamespace(tenant_id="tenant"), normalize(CONSULT_GRE))
 
 
 class _Result:

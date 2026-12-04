@@ -51,6 +51,7 @@ de 0059, 0061 y 0062 esté preparado. Por eso el orden de trabajo es
 | 0065 | Ciclo de vida OAuth2 de SUNAT para GRE: caché cifrada, single-flight, verify real, reintento 401 idempotente y pestaña de configuración | 🟡 | Implementación local + tests PHP/Python/TS; pendiente de commit | Revisar diff y commitear |
 | 0071 | API pública compatible con Nubefact por tenant | 🟡 | Suites locales completas + factura pública SUNAT BETA aceptada/CDR válido; pendiente de commit | Revisar diff y commitear |
 | 0072 | Implementar `consultar_guia` compatible con Nubefact | 🟡 | Implementación local + suites compatibilidad 38/38 y GRE/cola 65/65; pendiente de commit | Revisar diff y commitear |
+| 0073 | Integrar comprobantes Nubefact en el dominio fiscal y eliminar `nubefact_requests` | 📝 | A.SPEC en `A-SPECS/0073-nubefact-dominio-fiscal-existente.md` | Implementar y verificar |
 
 > **Estado del worktree:** 0065 está implementada y verificada localmente en el
 > worktree, pendiente de revisión y commit. Los siguientes cortes deben partir

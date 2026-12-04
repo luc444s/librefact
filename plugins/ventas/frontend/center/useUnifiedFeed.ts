@@ -10,14 +10,12 @@ import {
   listFiscalAnnulments,
 } from "../../facturacion/frontend/api";
 import { listDespatches } from "../../../gre/frontend/api";
-import { listNubefactDocuments } from "../../../nubefact_compat/frontend/api";
 import { normalizeUnifiedFeed, type UnifiedDoc } from "./feed";
 
 const FEED_LIMIT = 200;
 
 type UseUnifiedFeedInput = {
   includeGre: boolean;
-  includeExternal?: boolean;
 };
 
 type UseUnifiedFeedResult = {
@@ -27,10 +25,7 @@ type UseUnifiedFeedResult = {
   refetch: () => void;
 };
 
-export function useUnifiedFeed({
-  includeGre,
-  includeExternal = false,
-}: UseUnifiedFeedInput): UseUnifiedFeedResult {
+export function useUnifiedFeed({ includeGre }: UseUnifiedFeedInput): UseUnifiedFeedResult {
   const queryClient = useQueryClient();
 
   const ordersQuery = useQuery({
@@ -85,12 +80,6 @@ export function useUnifiedFeed({
     enabled: includeGre,
   });
 
-  const externalDocumentsQuery = useQuery({
-    queryKey: ["nubefact-compat", "documents", { center: true }],
-    queryFn: listNubefactDocuments,
-    enabled: includeExternal,
-  });
-
   const docs = useMemo(
     () =>
       normalizeUnifiedFeed({
@@ -100,7 +89,6 @@ export function useUnifiedFeed({
         creditNotes: creditNotesQuery.data ?? [],
         debitNotes: debitNotesQuery.data ?? [],
         annulments: annulmentsQuery.data ?? [],
-        externalDocuments: includeExternal ? externalDocumentsQuery.data ?? [] : [],
       }),
     [
       ordersQuery.data,
@@ -109,9 +97,7 @@ export function useUnifiedFeed({
       creditNotesQuery.data,
       debitNotesQuery.data,
       annulmentsQuery.data,
-      externalDocumentsQuery.data,
       includeGre,
-      includeExternal,
     ],
   );
 
@@ -123,20 +109,14 @@ export function useUnifiedFeed({
     ...(includeGre ? [despatchesQuery] : []),
   ];
   const failed = queries.find((query) => query.error);
-  const isLoading =
-    queries.some((query) => query.isLoading) ||
-    (includeExternal && externalDocumentsQuery.isLoading);
 
   return {
     docs,
-    isLoading,
+    isLoading: queries.some((query) => query.isLoading),
     error: failed?.error instanceof Error ? failed.error.message : null,
     refetch: () => {
       for (const query of queries) {
         void query.refetch();
-      }
-      if (includeExternal) {
-        void externalDocumentsQuery.refetch();
       }
     },
   };

@@ -6,7 +6,6 @@ import type {
   FiscalAnnulment,
 } from "../../facturacion/frontend/api";
 import type { DespatchRead } from "../../../gre/frontend/types";
-import type { NubefactDocument } from "../../../nubefact_compat/frontend/api";
 
 export type UnifiedTab =
   | "todos"
@@ -20,7 +19,7 @@ export type UnifiedTab =
   | "notas-debito";
 export type UnifiedPhaseTab = "ventas" | "facturacion" | "guias";
 export type UnifiedDocTab = UnifiedPhaseTab;
-export type UnifiedSource = "sale" | "fiscal" | "gre" | "external";
+export type UnifiedSource = "sale" | "fiscal" | "gre";
 export type StatusTone = "muted" | "info" | "success" | "warning" | "danger" | "neutral";
 
 export type FiscalNoteRef =
@@ -43,7 +42,6 @@ export type UnifiedDoc = {
   emission?: FiscalEmission;
   despatch?: DespatchRead;
   note?: FiscalNoteRef;
-  external?: NubefactDocument;
 };
 
 export const UNIFIED_TABS: Array<{ value: UnifiedTab; label: string }> = [
@@ -87,13 +85,6 @@ const DOCUMENT_TYPE_LABEL: Record<string, string> = {
   NOTA_VENTA: "NV",
   FACTURA: "Factura",
   BOLETA: "Boleta",
-};
-
-const EXTERNAL_DOCUMENT_LABEL: Record<string, string> = {
-  "01": "Factura",
-  "03": "Boleta",
-  "07": "07",
-  "08": "08",
 };
 
 function emissionStatus(status: string): { label: string; tone: StatusTone } {
@@ -211,7 +202,6 @@ export type NormalizeUnifiedFeedInput = {
   creditNotes: CreditNote[];
   debitNotes: DebitNote[];
   annulments?: FiscalAnnulment[];
-  externalDocuments?: NubefactDocument[];
 };
 
 export function normalizeUnifiedFeed({
@@ -221,7 +211,6 @@ export function normalizeUnifiedFeed({
   creditNotes,
   debitNotes,
   annulments = [],
-  externalDocuments = [],
 }: NormalizeUnifiedFeedInput): UnifiedDoc[] {
   const latestByOrder = indexLatestEmissionsByOrder(emissions);
   const emissionsById = indexEmissionsById(emissions);
@@ -381,27 +370,6 @@ export function normalizeUnifiedFeed({
     });
   }
 
-  for (const external of externalDocuments) {
-    const status = external.anulado
-      ? { label: "Anulada", tone: "danger" as StatusTone }
-      : emissionStatus(external.status);
-    docs.push({
-      id: `external:${external.id}`,
-      source: "external",
-      tab: "facturacion",
-      documentType:
-        EXTERNAL_DOCUMENT_LABEL[external.document_type] ?? external.document_type,
-      label: `${external.series}-${external.number}`,
-      party: external.client_name || external.client_document || "Cliente",
-      total: Number(external.total ?? 0) || 0,
-      currency: external.currency || "PEN",
-      statusLabel: status.label,
-      statusTone: status.tone,
-      updatedAt: external.updated_at,
-      external,
-    });
-  }
-
   return sortByUpdatedAtDesc(docs);
 }
 
@@ -445,14 +413,6 @@ export function searchTextFor(doc: UnifiedDoc): string {
   }
   if (doc.note) {
     parts.push(doc.note.note.series, String(doc.note.note.number));
-  }
-  if (doc.external) {
-    parts.push(
-      doc.external.series,
-      String(doc.external.number),
-      doc.external.client_document,
-      doc.external.cdr_code ?? "",
-    );
   }
 
   return parts.join(" ").toLowerCase();
