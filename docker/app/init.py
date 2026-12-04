@@ -1,13 +1,18 @@
 from __future__ import annotations
 
+import json
 import os
+from pathlib import Path
 from uuid import uuid4
 
-from sqlalchemy import text
+from sqlalchemy import select, text, update
 
 import systutor.kernel.models  # noqa: F401 - register core tables before plugin DDL
 
 from app.main import app
+from plugins.configuracion.backend.models import ConfigDocumentSeries
+from plugins.configuracion.backend.services import provision_tenant_defaults
+from plugins.gre.backend.models import GreSeries
 from systutor.api.seed import seed_demo_data
 from systutor.core.database import build_session_factory
 from systutor.kernel.plugins.persistent import (
@@ -27,6 +32,149 @@ DEFAULT_PLUGINS = (
     "fiscal_annulments",
     "nubefact_compat",
 )
+
+DEFAULT_SEED_FILE = "/app/docker/app/seed.json"
+
+
+def _load_series_seed() -> dict:
+    path = Path(os.getenv("SYSTUTOR_SEED_SERIES_FILE", DEFAULT_SEED_FILE))
+    if not path.is_file():
+        return {}
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _apply_document_series(
+    db,
+    *,
+    tenant_id: str,
+    created_by: str,
+    items: list[dict],
+) -> int:
+    applied = 0
+
+    for item in items:
+        document_type = str(item["document_type"])
+        series = str(item["series"])
+        row = db.scalar(
+            select(ConfigDocumentSeries).where(
+                ConfigDocumentSeries.tenant_id == tenant_id,
+                ConfigDocumentSeries.document_type == document_type,
+                ConfigDocumentSeries.series == series,
+                ConfigDocumentSeries.branch_id.is_(None),
+            )
+        )
+        initial_number = int(item.get("initial_number", 1))
+        next_number = int(item.get("next_number", initial_number))
+        is_default = bool(item.get("is_default", False))
+        is_active = bool(item.get("is_active", True))
+
+        if row is None:
+            row = ConfigDocumentSeries(
+                tenant_id=tenant_id,
+                branch_id=None,
+                document_type=document_type,
+                series=series,
+                initial_number=initial_number,
+                next_number=next_number,
+                is_default=is_default,
+                is_active=is_active,
+                created_by=created_by,
+            )
+            db.add(row)
+        else:
+            row.initial_number = min(row.initial_number, initial_number)
+            row.next_number = max(row.next_number, next_number)
+            row.is_active = is_active or row.is_active
+            if is_default:
+                row.is_default = True
+
+        if is_default:
+            db.flush()
+            db.execute(
+                update(ConfigDocumentSeries)
+                .where(
+                    ConfigDocumentSeries.tenant_id == tenant_id,
+                    ConfigDocumentSeries.document_type == document_type,
+                    ConfigDocumentSeries.branch_id.is_(None),
+                    ConfigDocumentSeries.id != row.id,
+                )
+                .values(is_default=False)
+            )
+        db.flush()
+        applied += 1
+
+    return applied
+
+
+def _apply_gre_series(db, *, tenant_id: str, items: list[dict]) -> int:
+    applied = 0
+    default_ruc = os.getenv("LIBREFACT_SUNAT_RUC", "").strip()
+    default_environment = os.getenv("LIBREFACT_GRE_ENVIRONMENT", "BETA").upper()
+
+    for item in items:
+        issuer_ruc = str(item.get("issuer_ruc") or default_ruc).strip()
+        if not issuer_ruc:
+            print("[backend] GRE series skipped: LIBREFACT_SUNAT_RUC is empty", flush=True)
+            continue
+        environment = str(item.get("environment") or default_environment).upper()
+        document_type = str(item["document_type"]).zfill(2)
+        series = str(item["series"])
+        next_number = int(item.get("next_number", 1))
+        enabled = bool(item.get("enabled", True))
+
+        row = db.scalar(
+            select(GreSeries).where(
+                GreSeries.tenant_id == tenant_id,
+                GreSeries.issuer_ruc == issuer_ruc,
+                GreSeries.environment == environment,
+                GreSeries.document_type == document_type,
+                GreSeries.series == series,
+            )
+        )
+        if row is None:
+            db.add(
+                GreSeries(
+                    tenant_id=tenant_id,
+                    issuer_ruc=issuer_ruc,
+                    environment=environment,
+                    document_type=document_type,
+                    series=series,
+                    next_number=next_number,
+                    enabled=enabled,
+                )
+            )
+        else:
+            row.next_number = max(row.next_number, next_number)
+            row.enabled = enabled or row.enabled
+        db.flush()
+        applied += 1
+
+    return applied
+
+
+def _apply_series_seed(db, *, tenant_id: str, created_by: str) -> None:
+    seed = _load_series_seed()
+    if not seed:
+        return
+
+    provision_tenant_defaults(db=db, tenant_id=tenant_id, created_by=created_by)
+    db.flush()
+
+    documents = _apply_document_series(
+        db,
+        tenant_id=tenant_id,
+        created_by=created_by,
+        items=list(seed.get("document_series") or []),
+    )
+    gre = _apply_gre_series(
+        db,
+        tenant_id=tenant_id,
+        items=list(seed.get("gre_series") or []),
+    )
+    print(
+        f"[backend] series seeded: {documents} document, {gre} GRE",
+        flush=True,
+    )
 
 
 def main() -> None:
@@ -107,6 +255,14 @@ def main() -> None:
                         },
                     )
         session.commit()
+
+    with session_factory() as db:
+        _apply_series_seed(
+            db,
+            tenant_id=seeded["tenant_id"],
+            created_by=seeded["user_id"],
+        )
+        db.commit()
 
 
 if __name__ == "__main__":

@@ -33,6 +33,7 @@ WORKDIR /app
 COPY vendor/systutor-core /app/vendor/systutor-core
 COPY plugins /app/plugins
 COPY docker/app/init.py /app/docker/app/init.py
+COPY docker/app/seed.json /app/docker/app/seed.json
 COPY docker/app/entrypoint.sh /app/docker/app/entrypoint.sh
 COPY docker/app/nginx.conf /etc/nginx/conf.d/default.conf
 

@@ -1,0 +1,86 @@
+{
+  "document_series": [
+    {
+      "document_type": "BOLETA",
+      "series": "B001",
+      "initial_number": 1,
+      "next_number": 6,
+      "is_default": true,
+      "is_active": true
+    },
+    {
+      "document_type": "FACTURA",
+      "series": "F001",
+      "initial_number": 1,
+      "next_number": 19,
+      "is_default": true,
+      "is_active": true
+    },
+    {
+      "document_type": "NOTA_CREDITO",
+      "series": "B001",
+      "initial_number": 1,
+      "next_number": 1,
+      "is_default": false,
+      "is_active": true
+    },
+    {
+      "document_type": "NOTA_CREDITO",
+      "series": "F001",
+      "initial_number": 1,
+      "next_number": 1,
+      "is_default": true,
+      "is_active": true
+    },
+    {
+      "document_type": "NOTA_DEBITO",
+      "series": "B001",
+      "initial_number": 1,
+      "next_number": 1,
+      "is_default": false,
+      "is_active": true
+    },
+    {
+      "document_type": "NOTA_DEBITO",
+      "series": "F001",
+      "initial_number": 1,
+      "next_number": 1,
+      "is_default": true,
+      "is_active": true
+    },
+    {
+      "document_type": "NOTA_VENTA",
+      "series": "N001",
+      "initial_number": 1,
+      "next_number": 5,
+      "is_default": true,
+      "is_active": true
+    },
+    {
+      "document_type": "ORDEN_COMPRA",
+      "series": "OC",
+      "initial_number": 1,
+      "next_number": 4,
+      "is_default": true,
+      "is_active": true
+    }
+  ],
+  "gre_series": [
+    {
+      "issuer_ruc": "10180103126",
+      "environment": "BETA",
+      "document_type": "09",
+      "series": "T001",
+      "next_number": 6,
+      "enabled": true
+    },
+    {
+      "issuer_ruc": "10180103126",
+      "environment": "BETA",
+      "document_type": "31",
+      "series": "V001",
+      "next_number": 1,
+      "enabled": true
+    }
+  ]
+}
