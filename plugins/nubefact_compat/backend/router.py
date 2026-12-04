@@ -11,12 +11,13 @@ from sqlalchemy.orm import Session
 from systutor.api.deps import get_db_session
 from systutor.kernel.auth.dependencies import get_current_tenant_context, require_permission
 
-from plugins.nubefact_compat.backend.models import NubefactAudit, NubefactIntegration, NubefactRateWindow, NubefactToken
+from plugins.nubefact_compat.backend.models import NubefactAudit, NubefactIntegration, NubefactRateWindow, NubefactRequest, NubefactToken
 from plugins.nubefact_compat.backend.services import auth, orchestrator
 from plugins.nubefact_compat.backend.services.contract import ContractError, normalize
 
 public_router = APIRouter(tags=["nubefact-compatibility"])
 admin_router = APIRouter(prefix="/credentials", tags=["nubefact-compatibility-admin"])
+documents_router = APIRouter(prefix="/documents", tags=["nubefact-compatibility-documents"])
 
 
 def _rate_limit(db: Session, integration: NubefactIntegration) -> None:
@@ -144,3 +145,45 @@ def revoke_credential(token_id: str, db: Session = Depends(get_db_session), tena
     if token is None: raise HTTPException(404, "Token no encontrado")
     token.revoked_at = datetime.now(UTC); db.commit()
     return {"revoked": True}
+
+
+@documents_router.get("", dependencies=[Depends(require_permission("nubefact_compat.credentials.manage"))])
+def list_documents(
+    db: Session = Depends(get_db_session),
+    tenant=Depends(get_current_tenant_context),
+):
+    rows = db.scalars(
+        select(NubefactRequest)
+        .where(
+            NubefactRequest.tenant_id == tenant.current_tenant_id,
+            NubefactRequest.sunat_type.in_(("01", "03", "07", "08")),
+        )
+        .order_by(NubefactRequest.updated_at.desc())
+        .limit(200)
+    )
+    documents = []
+    for row in rows:
+        payload = json.loads(row.payload_json or "{}")
+        response = json.loads(row.response_json or "{}")
+        documents.append(
+            {
+                "id": row.id,
+                "operation": row.operation,
+                "document_type": row.sunat_type,
+                "series": row.series,
+                "number": row.number,
+                "environment": row.environment,
+                "status": row.tax_status,
+                "cdr_code": row.cdr_code,
+                "cdr_description": row.cdr_description,
+                "total": payload.get("total"),
+                "currency": "PEN" if int(payload.get("moneda", 1)) == 1 else "USD",
+                "client_name": payload.get("cliente_denominacion") or "",
+                "client_document": payload.get("cliente_numero_de_documento") or "",
+                "issue_date": payload.get("fecha_de_emision"),
+                "anulado": bool(response.get("anulado")),
+                "created_at": row.created_at,
+                "updated_at": row.updated_at,
+            }
+        )
+    return documents
