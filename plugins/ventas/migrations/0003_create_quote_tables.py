@@ -18,6 +18,11 @@ from sqlalchemy import (
 revision = "0003"
 
 metadata = MetaData()
+
+# Local stubs so the migration's foreign keys resolve without importing the
+# whole kernel metadata (which would make repeated plugin loads collide).
+Table("tenants", metadata, Column("id", String(36), primary_key=True))
+Table("users", metadata, Column("id", String(36), primary_key=True))
 quote_drafts = Table(
     "ventas_quote_drafts",
     metadata,
