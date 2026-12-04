@@ -196,7 +196,7 @@ export function GreCredentialSettings() {
         </Alert>
       ) : null}
 
-      <div className="rounded-2xl border border-primary/25 bg-primary/5 p-5 shadow-sm">
+      <div className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-start gap-4">
             <div className="rounded-full bg-primary/10 p-3 text-primary">
@@ -235,7 +235,7 @@ export function GreCredentialSettings() {
           </span>
         </div>
 
-        <div className="mt-5 flex flex-col gap-3 border-t border-primary/15 pt-5 sm:flex-row sm:items-end sm:justify-between">
+        <div className="mt-5 flex flex-col gap-3 border-t border-border pt-5 sm:flex-row sm:items-end sm:justify-between">
           <label className="block w-full max-w-xs space-y-1 text-sm">
             <span className="text-foreground">Entorno de conexión</span>
             <Select

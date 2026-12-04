@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from plugins.fiscal_queue.backend.models import ACTIVE_JOB_STATUSES, FiscalJob
+from plugins.fiscal_queue.backend.models import FiscalJob
 from plugins.fiscal_queue.backend.services import queue
 from plugins.gre.backend.models import GreDocument
 from plugins.ventas.facturacion.backend.models import FiscalEmission
@@ -74,18 +74,23 @@ def recover_stale_prepared_emissions(
 
 
 def enqueue_pending_gre_jobs(db: Session, *, limit: int = 100) -> int:
-    """Reconstruct missing GRE ticket jobs without duplicating active ones."""
+    """Reconstruct missing GRE ticket jobs without reopening resolved ones.
+
+    Any existing job counts as "already handled", not only active ones. A
+    MANUAL_REVIEW (or any other final) job must not be recreated on every
+    sweep, otherwise an unresolved document would generate an endless stream
+    of duplicate manual-review jobs.
+    """
     if limit < 1:
         return 0
 
-    active_job = (
+    existing_job = (
         select(FiscalJob.id)
         .where(
             FiscalJob.tenant_id == GreDocument.tenant_id,
             FiscalJob.job_type == queue.GRE_TICKET_JOB,
             FiscalJob.entity_type == queue.GRE_ENTITY,
             FiscalJob.entity_id == GreDocument.id,
-            FiscalJob.status.in_(ACTIVE_JOB_STATUSES),
         )
         .exists()
     )
@@ -96,7 +101,7 @@ def enqueue_pending_gre_jobs(db: Session, *, limit: int = 100) -> int:
                 GreDocument.doc_status == "ISSUED",
                 GreDocument.ticket.is_not(None),
                 GreDocument.tax_status.in_(GRE_PENDING_TAX_STATUSES),
-                ~active_job,
+                ~existing_job,
             )
             .order_by(GreDocument.updated_at, GreDocument.created_at)
             .limit(limit)
@@ -118,16 +123,18 @@ def enqueue_missing_jobs(db: Session, *, limit: int = 100) -> int:
     remaining = max(limit - count, 0)
     if not remaining:
         return count
-    active = select(FiscalJob.id).where(
+    # A final MANUAL_REVIEW job already represents the resolution of an
+    # uncertain emission. Recreating it on every sweep would loop forever in
+    # environments without CDR consultation (for example SUNAT beta).
+    existing_job = select(FiscalJob.id).where(
         FiscalJob.tenant_id == FiscalEmission.tenant_id,
         FiscalJob.entity_type == queue.EMISSION_ENTITY,
         FiscalJob.entity_id == FiscalEmission.id,
-        FiscalJob.status.in_(ACTIVE_JOB_STATUSES),
     ).exists()
     emissions = list(db.scalars(select(FiscalEmission).where(
         FiscalEmission.status == "UNKNOWN",
         FiscalEmission.document_type.in_(("FACTURA", "BOLETA")),
-        ~active,
+        ~existing_job,
     ).order_by(FiscalEmission.updated_at).limit(remaining)))
     for emission in emissions:
         queue.enqueue_emission_reconciliation(db, emission)

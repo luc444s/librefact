@@ -10,11 +10,13 @@ from sqlalchemy.orm import Session
 from systutor.kernel.tenants.models import Branch
 
 DEFAULT_FISCAL_SERIES = (
-    ("FACTURA", "F001"),
-    ("BOLETA", "B001"),
-    ("NOTA_VENTA", "N001"),
-    ("NOTA_CREDITO", "F001"),
-    ("NOTA_DEBITO", "F001"),
+    ("FACTURA", "F001", True),
+    ("BOLETA", "B001", True),
+    ("NOTA_VENTA", "N001", True),
+    ("NOTA_CREDITO", "F001", True),
+    ("NOTA_CREDITO", "B001", False),
+    ("NOTA_DEBITO", "F001", True),
+    ("NOTA_DEBITO", "B001", False),
 )
 
 
@@ -26,7 +28,7 @@ def provision_tenant_defaults(*, db: Session, tenant_id: str, created_by: str) -
             select(ConfigDocumentSeries).where(ConfigDocumentSeries.tenant_id == tenant_id)
         )
     }
-    for document_type, series in DEFAULT_FISCAL_SERIES:
+    for document_type, series, is_default in DEFAULT_FISCAL_SERIES:
         if (document_type, series) in existing:
             continue
         db.add(
@@ -37,7 +39,7 @@ def provision_tenant_defaults(*, db: Session, tenant_id: str, created_by: str) -
                 series=series,
                 initial_number=1,
                 next_number=1,
-                is_default=True,
+                is_default=is_default,
                 is_active=True,
                 created_by=created_by,
             )

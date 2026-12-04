@@ -58,3 +58,23 @@ def test_fresh_or_invalid_prepared_emissions_are_not_recovered(monkeypatch):
     monkeypatch.setattr(queue, "enqueue_emission_reconciliation", lambda *_args: pytest.fail("invalid/fresh artifact enqueued"))
     assert sweeper.recover_stale_prepared_emissions(db, now=now) == 0
     assert all(item.status == "SENDING" for item in values)
+
+
+def test_enqueue_missing_jobs_runs_stale_recovery_first(monkeypatch):
+    calls = []
+
+    def fake_recover(db, *, limit):
+        calls.append(("recover", limit))
+        return 3
+
+    def fake_gre(db, *, limit):
+        calls.append(("gre", limit))
+        return 0
+
+    monkeypatch.setattr(sweeper, "recover_stale_prepared_emissions", fake_recover)
+    monkeypatch.setattr(sweeper, "enqueue_pending_gre_jobs", fake_gre)
+    db = FakeSession([])
+
+    assert sweeper.enqueue_missing_jobs(db, limit=5) == 3
+    assert calls[0] == ("recover", 5)
+    assert calls[1] == ("gre", 2)
