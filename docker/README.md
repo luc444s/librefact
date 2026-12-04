@@ -9,9 +9,18 @@ Stack de cuatro servicios en un solo `docker-compose.yml`:
 
 ## Arranque
 
+En el primer despliegue, genera los secretos de plataforma antes de levantar el
+stack:
+
 ```bash
+python3 scripts/bootstrap-env.py
+npm run bootstrap:check
 docker compose up -d --build
 ```
+
+El bootstrap crea `.env` desde `.env.example` si no existe, genera únicamente
+los secretos faltantes y deja el archivo con permisos `0600`. Nunca
+sobrescribe secretos ya establecidos. La app no escribe secretos en runtime.
 
 La primera vez el contenedor `app`:
 
@@ -26,19 +35,27 @@ Credenciales iniciales: se toman de `SYSTUTOR_SEED_ADMIN_*`. Cámbialas en
 
 ## Variables
 
-Copia el único ejemplo de producción, `.env.example` en la raíz del repo, a
-`.env` y reemplaza los valores `change-me`. Docker Compose también lee el
-`.env` local si existe.
+Usa el único ejemplo de producción, `.env.example` en la raíz del repo.
+Reemplaza los valores `change-me` que no genera el bootstrap, especialmente
+`POSTGRES_PASSWORD` y `SYSTUTOR_SEED_ADMIN_PASSWORD`.
 
-Variables importantes:
+El bootstrap genera y mantiene estables:
+
+- `SYSTUTOR_JWT_SECRET_KEY`
+- `NUBEFACT_TOKEN_PEPPER`
+- `LIBREFACT_GRE_SECRET_KEY`
+- `LIBREFACT_FISCAL_WORKER_TOKEN` (compartido entre `app` y `sunat-worker`)
+
+No cambies esos cuatro valores después de inicializar la plataforma sin un plan
+de rotación: invalidarías sesiones, hashes de tokens Nubefact o credenciales GRE
+cifradas.
+
+Otras variables importantes:
 
 - `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`
 - `APP_PORT` (por defecto `8098`)
-- `SYSTUTOR_JWT_SECRET_KEY`
 - `SYSTUTOR_SEED_*`
 - `SYSTUTOR_ENABLED_PLUGINS`
-- `NUBEFACT_TOKEN_PEPPER`, `LIBREFACT_GRE_SECRET_KEY`
-- `LIBREFACT_FISCAL_WORKER_TOKEN` (debe coincidir entre `app` y `sunat-worker`)
 
 Los certificados, credenciales GRE y caché de tokens se comparten mediante el
 volumen `./secrets` montado en `/app/secrets`.

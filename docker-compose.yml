@@ -32,7 +32,10 @@ services:
       SYSTUTOR_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-librefact}:${POSTGRES_PASSWORD:-librefact}@db:5432/${POSTGRES_DB:-librefact}
       SYSTUTOR_PLUGINS_DIR: /app/plugins
       SYSTUTOR_CORS_ORIGINS: ${SYSTUTOR_CORS_ORIGINS:-http://localhost:8098,http://127.0.0.1:8098}
-      SYSTUTOR_JWT_SECRET_KEY: ${SYSTUTOR_JWT_SECRET_KEY:-change-me-in-production}
+      SYSTUTOR_JWT_SECRET_KEY: ${SYSTUTOR_JWT_SECRET_KEY:?Run python3 scripts/bootstrap-env.py before docker compose}
+      NUBEFACT_TOKEN_PEPPER: ${NUBEFACT_TOKEN_PEPPER:?Run python3 scripts/bootstrap-env.py before docker compose}
+      LIBREFACT_GRE_SECRET_KEY: ${LIBREFACT_GRE_SECRET_KEY:?Run python3 scripts/bootstrap-env.py before docker compose}
+      LIBREFACT_FISCAL_WORKER_TOKEN: ${LIBREFACT_FISCAL_WORKER_TOKEN:?Run python3 scripts/bootstrap-env.py before docker compose}
       SYSTUTOR_SEED_ADMIN_EMAIL: ${SYSTUTOR_SEED_ADMIN_EMAIL:-admin@example.com}
       SYSTUTOR_SEED_ADMIN_PASSWORD: ${SYSTUTOR_SEED_ADMIN_PASSWORD:-ChangeMe123!}
       SYSTUTOR_SEED_ADMIN_FULL_NAME: ${SYSTUTOR_SEED_ADMIN_FULL_NAME:-System Admin}
@@ -43,7 +46,6 @@ services:
       SYSTUTOR_ENABLED_PLUGINS: ${SYSTUTOR_ENABLED_PLUGINS:-crm,configuracion,compras,ventas,stock,gre,fiscal_queue,fiscal_annulments,nubefact_compat}
       UVICORN_WORKERS: ${UVICORN_WORKERS:-1}
       LIBREFACT_ADAPTER_URL: http://greenter-adapter:8099
-      LIBREFACT_FISCAL_WORKER_TOKEN: ${LIBREFACT_FISCAL_WORKER_TOKEN:-librefact-local-fiscal-worker}
       LIBREFACT_SUNAT_CERTIFICATE_PFX_PATH: /app/secrets/certs/sunat.p12
       LIBREFACT_SUNAT_CERTIFICATE_PEM_PATH: /app/secrets/certs/sunat.pem
     ports:
@@ -86,7 +88,7 @@ services:
     environment:
       LIBREFACT_DATABASE_URL: postgresql://${POSTGRES_USER:-librefact}:${POSTGRES_PASSWORD:-librefact}@db:5432/${POSTGRES_DB:-librefact}
       LIBREFACT_FISCAL_API_URL: http://app:8000/api/v1/plugins/fiscal_queue
-      LIBREFACT_FISCAL_WORKER_TOKEN: ${LIBREFACT_FISCAL_WORKER_TOKEN:-librefact-local-fiscal-worker}
+      LIBREFACT_FISCAL_WORKER_TOKEN: ${LIBREFACT_FISCAL_WORKER_TOKEN:?Run python3 scripts/bootstrap-env.py before docker compose}
       LIBREFACT_FISCAL_WORKER_HEALTH_BIND: 0.0.0.0:9108
     depends_on:
       db:
