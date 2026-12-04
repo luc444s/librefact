@@ -3,7 +3,7 @@ info: {title: LibreFact API compatible con Nubefact, version: 0.1.0}
 paths:
   /api/v1/{integration_uuid}:
     post:
-      summary: Ejecuta una de las cinco operaciones Nubefact compatibles
+      summary: Ejecuta una de las seis operaciones Nubefact compatibles
       parameters:
         - {name: integration_uuid, in: path, required: true, schema: {type: string, format: uuid}}
         - {name: Authorization, in: header, required: true, schema: {type: string}, example: 'Token token="selector.secret"'}
@@ -18,8 +18,9 @@ paths:
                 - {$ref: '#/components/schemas/GenerarAnulacion'}
                 - {$ref: '#/components/schemas/ConsultarAnulacion'}
                 - {$ref: '#/components/schemas/GenerarGuia'}
+                - {$ref: '#/components/schemas/ConsultarGuia'}
       responses:
-        '200': {description: Respuesta compatible Nubefact}
+        '200': {description: Respuesta compatible Nubefact, incluida la consulta GRE}
         '401': {description: Ruta o token inválido}
         '409': {description: Conflicto de identidad fiscal}
         '422': {description: 'Error compatible, con clave superior errors'}
@@ -39,3 +40,23 @@ components:
     GenerarAnulacion: {allOf: [{$ref: '#/components/schemas/Identity'}, {type: object, properties: {operacion: {const: generar_anulacion}, motivo: {type: string}}}]}
     ConsultarAnulacion: {allOf: [{$ref: '#/components/schemas/Identity'}, {type: object, properties: {operacion: {const: consultar_anulacion}}}]}
     GenerarGuia: {allOf: [{$ref: '#/components/schemas/Identity'}, {type: object, properties: {operacion: {const: generar_guia}, tipo_de_comprobante: {enum: [7, 8]}, items: {type: array, minItems: 1}}}]}
+    ConsultarGuia: {allOf: [{$ref: '#/components/schemas/Identity'}, {type: object, properties: {operacion: {const: consultar_guia}, tipo_de_comprobante: {enum: [7, 8]}}}]}
+    ConsultarGuiaResponse:
+      type: object
+      properties:
+        tipo_de_comprobante: {type: integer}
+        serie: {type: string}
+        numero: {type: integer}
+        enlace: {type: string}
+        enlace_del_pdf: {type: string}
+        enlace_del_xml: {type: string}
+        enlace_del_cdr: {type: string}
+        aceptada_por_sunat: {type: boolean}
+        sunat_description: {type: string}
+        sunat_note: {type: [string, 'null']}
+        sunat_responsecode: {type: [string, 'null']}
+        sunat_soap_error: {type: string}
+        sunat_ticket_numero: {type: string}
+        pdf_zip_base64: {type: [string, 'null']}
+        xml_zip_base64: {type: [string, 'null']}
+        cdr_zip_base64: {type: [string, 'null']}

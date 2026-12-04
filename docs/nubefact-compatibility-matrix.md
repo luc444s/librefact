@@ -11,7 +11,7 @@ Fuentes: manual JSON v3.1 (04-11-2026), manual GRE v1.8 (01-12-2026) y PHP adjun
 | `consultar_anulacion` | Sí | Sí, consulta ticket, PENDING/UNKNOWN no son rechazo | Fixture/integración |
 | `generar_guia` tipo 7 / SUNAT 09 | Sí | Sí, delega dominio GRE/Greenter, respuesta inicial PENDING | Fixtures v1.8 |
 | `generar_guia` tipo 8 / SUNAT 31 | Sí | Sí, delega dominio GRE/Greenter, respuesta inicial PENDING | Fixtures v1.8 |
-| `consultar_guia` | Sí | **No: fuera de alcance** | No |
+| `consultar_guia` | Sí | Sí, estado/artefactos reales; concilia solo con ticket y nunca reenvía | Fixtures v1.8 |
 | Anulación GRE | El manual exige Clave SOL | **Prohibida explícitamente** | Unitario |
 
 ## Campos y estados
@@ -43,6 +43,6 @@ Fuentes: manual JSON v3.1 (04-11-2026), manual GRE v1.8 (01-12-2026) y PHP adjun
 - GRE usa tipos Nubefact 7/8 y SUNAT 09/31: la API conserva 7/8 y el dominio recibe 09/31.
 - En remitente, indicador `06` significa M1/L, mientras en transportista significa subcontratación: se resuelve por tipo GRE.
 - Los ejemplos usan series `TTT1`/`VVV1`, no solo T/V seguido de dígitos: se acepta cualquier alfanumérico de cuatro caracteres con prefijo correcto.
-- El manual dice dos pasos para GRE, pero `consultar_guia` está fuera de esta entrega: `generar_guia` persiste ticket/PENDING y no simula aceptación ni artefactos.
+- El manual exige dos pasos para GRE: `generar_guia` persiste ticket/PENDING y `consultar_guia` devuelve el estado/XML/CDR reales, conciliando solo si hay ticket y el estado no es final; nunca reenvía ni inventa PDF, enlaces o QR.
 - La validación BETA real registrada corresponde exclusivamente a factura pública; GRE/anulación se declaran validadas por fixture/integración, nunca live ni producción.
-- Evidencia de cierre 2026-12-04: suite compatibilidad 28/28; GRE/cola 65/65 (2 saltos condicionados por infraestructura); adaptador 169/169 (4 saltos condicionados); core 67/67; E2E API pública BETA aceptado con CDR válido.
+- Evidencia de cierre 2026-12-04: suite compatibilidad 38/38; GRE/cola 65/65 (2 saltos condicionados por infraestructura); adaptador 169/169 (4 saltos condicionados); core 67/67; E2E API pública BETA aceptado con CDR válido.

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import json
 from datetime import UTC, datetime
 
@@ -177,6 +178,45 @@ def _gre(db: Session, integration, data: dict) -> dict:
     return response
 
 
+def _consult_gre(db: Session, integration, record: NubefactRequest, data: dict) -> dict:
+    from plugins.gre.backend.services import artifacts, documents
+    if record.domain_kind != "GRE" or not record.domain_id:
+        raise LookupError("Guía no encontrada")
+    document = documents.get_document(
+        db, tenant_id=integration.tenant_id, document_id=record.domain_id
+    )
+    if document is None:
+        raise LookupError("Guía no encontrada")
+    if document.ticket and document.tax_status not in documents.FINAL_TAX_STATES:
+        try:
+            document = documents.reconcile_document(
+                db, tenant_id=integration.tenant_id, document_id=document.id
+            )
+        except Exception:  # noqa: BLE001 - consultation never re-sends
+            pass  # keep the last known PENDING/UNKNOWN state
+    response = _base(data, status=document.tax_status)
+    observations = None
+    if document.cdr_observations_json:
+        try:
+            items = json.loads(document.cdr_observations_json).get("observations") or []
+            observations = "\n".join(str(item) for item in items) or None
+        except (TypeError, ValueError):
+            observations = None
+    xml_zip = artifacts.read(document, "zip")
+    cdr_zip = artifacts.read(document, "cdr")
+    response.update({
+        "sunat_description": document.cdr_description or response["sunat_description"],
+        "sunat_note": observations,
+        "sunat_responsecode": document.cdr_code if document.tax_status in documents.FINAL_TAX_STATES else None,
+        "sunat_soap_error": "",
+        "sunat_ticket_numero": document.ticket or "",
+        "xml_zip_base64": base64.b64encode(xml_zip[2]).decode("ascii") if xml_zip else None,
+        "cdr_zip_base64": base64.b64encode(cdr_zip[2]).decode("ascii") if cdr_zip else None,
+        "pdf_zip_base64": None,
+    })
+    return response
+
+
 def _annulment_response(data: dict, item) -> dict:
     status = item.tax_status
     response = _base(data, status=status)
@@ -231,6 +271,11 @@ def execute(db: Session, integration, data: dict) -> dict:
         return _emit(db, integration, data)
     if operation == "generar_guia":
         return _gre(db, integration, data)
+    if operation == "consultar_guia":
+        record = _query(db, integration, data)
+        if record is None:
+            raise LookupError("Guía no encontrada")
+        return _consult_gre(db, integration, record, data)
     record = _query(db, integration, data, lock=operation == "generar_anulacion")
     if record is None:
         raise LookupError("Comprobante no encontrado")

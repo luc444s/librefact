@@ -5,7 +5,8 @@ import json
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
-OPERATIONS = {"generar_comprobante", "consultar_comprobante", "generar_anulacion", "consultar_anulacion", "generar_guia"}
+OPERATIONS = {"generar_comprobante", "consultar_comprobante", "generar_anulacion", "consultar_anulacion", "generar_guia", "consultar_guia"}
+GRE_OPERATIONS = {"generar_guia", "consultar_guia"}
 TYPE_CODES = {1: "01", 2: "03", 3: "07", 4: "08", 7: "09", 8: "31"}
 NUMERIC_FIELDS = {"numero", "cantidad", "valor_unitario", "precio_unitario", "descuento", "subtotal", "igv", "total", "total_gravada", "total_inafecta", "total_exonerada", "total_igv", "total_gratuita", "peso_bruto_total", "numero_de_bultos", "porcentaje_de_igv", "tipo_de_cambio", "total_descuento", "total_anticipo", "total_otros_cargos", "total_impuestos_bolsas"}
 BOOLEAN_FIELDS = {"detraccion", "cancelado", "enviar_automaticamente_a_la_sunat", "enviar_automaticamente_al_cliente", "generado_por_contingencia", "anticipo_regularizacion"}
@@ -54,9 +55,9 @@ def normalize(payload: dict) -> dict:
         raise ContractError("tipo_de_comprobante y numero son obligatorios") from exc
     if kind not in TYPE_CODES:
         raise ContractError("tipo_de_comprobante no soportado")
-    if operation == "generar_guia" and kind not in (7, 8):
-        raise ContractError("generar_guia requiere tipo 7 u 8")
-    if operation != "generar_guia" and kind in (7, 8):
+    if operation in GRE_OPERATIONS and kind not in (7, 8):
+        raise ContractError(f"{operation} requiere tipo 7 u 8")
+    if operation not in GRE_OPERATIONS and kind in (7, 8):
         raise ContractError("La operación no admite guías")
     series = str(data.get("serie") or "")
     if len(series) != 4:
@@ -68,10 +69,11 @@ def normalize(payload: dict) -> dict:
                 raise ContractError(f"{required} es obligatorio")
         if kind == 1 and (int(data["cliente_tipo_de_documento"]) != 6 or len(str(data["cliente_numero_de_documento"])) != 11):
             raise ContractError("La factura requiere RUC de cliente de 11 dígitos")
-    if operation == "generar_guia":
+    if operation in GRE_OPERATIONS:
         expected = "T" if kind == 7 else "V"
         if not data["serie"].startswith(expected):
             raise ContractError(f"La guía tipo {kind} requiere serie {expected}***")
+    if operation == "generar_guia":
         required = ("fecha_de_emision", "cliente_tipo_de_documento", "cliente_numero_de_documento",
                     "cliente_denominacion", "peso_bruto_total", "peso_bruto_unidad_de_medida",
                     "fecha_de_inicio_de_traslado", "transportista_placa_numero",

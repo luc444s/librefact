@@ -1,6 +1,6 @@
 # Índice vivo — módulo fiscal SUNAT
 
-> Última actualización: 2026-12-02.
+> Última actualización: 2026-12-04.
 > Este archivo es el punto de entrada para no perder el hilo del módulo fiscal.
 > Se actualiza al cerrar cada A.SPEC: estado, commit y siguiente corte.
 
@@ -50,6 +50,7 @@ de 0059, 0061 y 0062 esté preparado. Por eso el orden de trabajo es
 | 0063 | Centro de ventas unificado con modo dinámico conmutable | 📝 | A.SPEC en `A-SPECS/0063-centro-ventas-modo-dinamico.md` | Implementar |
 | 0065 | Ciclo de vida OAuth2 de SUNAT para GRE: caché cifrada, single-flight, verify real, reintento 401 idempotente y pestaña de configuración | 🟡 | Implementación local + tests PHP/Python/TS; pendiente de commit | Revisar diff y commitear |
 | 0071 | API pública compatible con Nubefact por tenant | 🟡 | Suites locales completas + factura pública SUNAT BETA aceptada/CDR válido; pendiente de commit | Revisar diff y commitear |
+| 0072 | Implementar `consultar_guia` compatible con Nubefact | 🟡 | Implementación local + suites compatibilidad 38/38 y GRE/cola 65/65; pendiente de commit | Revisar diff y commitear |
 
 > **Estado del worktree:** 0065 está implementada y verificada localmente en el
 > worktree, pendiente de revisión y commit. Los siguientes cortes deben partir
