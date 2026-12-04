@@ -5,6 +5,7 @@ namespace Librefact\GreenterAdapter\FiscalAnnulment;
 use Greenter\Model\Company\Company;
 use Greenter\Model\Summary\Summary;
 use Greenter\Model\Summary\SummaryDetail;
+use Greenter\Model\TimeZonePe;
 use Greenter\Model\Voided\Voided;
 use Greenter\Model\Voided\VoidedDetail;
 
@@ -14,8 +15,12 @@ final class FiscalAnnulmentMapper
     public function map(array $p)
     {
         $company = (new Company())->setRuc((string)$p['issuer']['ruc'])->setRazonSocial((string)$p['issuer']['legal_name'])->setNombreComercial((string)($p['issuer']['trade_name'] ?? $p['issuer']['legal_name']));
-        $date = new \DateTimeImmutable((string)$p['generation_date']);
-        $originalDate = new \DateTimeImmutable((string)$p['original']['issued_at']);
+        // Date-only Nubefact/generation values must be interpreted as Peru
+        // calendar dates. Building them in UTC shifts 00:00 to the previous
+        // day when Greenter renders with America/Lima.
+        $peru = new \DateTimeZone(TimeZonePe::DEFAULT);
+        $date = new \DateTimeImmutable((string)$p['generation_date'], $peru);
+        $originalDate = new \DateTimeImmutable((string)$p['original']['issued_at'], $peru);
         if (($p['communication_type'] ?? '') === 'RA') {
             $detail = (new VoidedDetail())->setTipoDoc((string)$p['original']['type'])->setSerie((string)$p['original']['series'])
                 ->setCorrelativo((string)$p['original']['number'])->setDesMotivoBaja((string)$p['reason']);

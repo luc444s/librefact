@@ -14,6 +14,20 @@ final class FiscalAnnulmentMapperTest extends TestCase {
     self::assertInstanceOf(Greenter\Model\Voided\Voided::class,$doc);
     self::assertSame('01',$doc->getDetails()[0]->getTipoDoc());
   }
+
+  public function testRaCommunicationDateKeepsPeruCalendarDay(): void {
+    $doc=(new FiscalAnnulmentMapper())->map($this->payload('RA'));
+    self::assertSame('2026-12-04',$doc->getFecComunicacion()->format('Y-m-d'));
+    self::assertSame('2026-12-03',$doc->getFecGeneracion()->format('Y-m-d'));
+  }
+
+  public function testRaIssueDateIsNotBeforeReferenceDateForLateUtcEmission(): void {
+    $payload=$this->payload('RA');
+    $payload['original']['issued_at']='2026-12-04T20:36:23+00:00';
+    $doc=(new FiscalAnnulmentMapper())->map($payload);
+    self::assertSame('2026-12-04',$doc->getFecComunicacion()->format('Y-m-d'));
+    self::assertSame('2026-12-04',$doc->getFecGeneracion()->format('Y-m-d'));
+  }
   public function testMapsRcWithCancellationStateThree(): void {
     $doc=(new FiscalAnnulmentMapper())->map($this->payload('RC'));
     self::assertInstanceOf(Greenter\Model\Summary\Summary::class,$doc);
