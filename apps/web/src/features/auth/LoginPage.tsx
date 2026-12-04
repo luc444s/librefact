@@ -26,8 +26,8 @@ export function LoginPage() {
   const setUiMode = useUiModeStore((state) => state.setMode);
   const navigate = useNavigate();
   const location = useLocation();
-  const [email, setEmail] = useState("admin@example.com");
-  const [password, setPassword] = useState("ChangeMe123!");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   // El aterrizaje post-login depende del modo de navegación guardado:
   // dinámico -> Centro de ventas, clásico -> Dashboard.
   const defaultRedirect = MODE_FALLBACK_PATH[readStoredUiMode()];
@@ -98,6 +98,7 @@ export function LoginPage() {
                 id="email"
                 type="email"
                 autoComplete="email"
+                placeholder="tu@empresa.com"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
               />
