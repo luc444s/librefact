@@ -279,7 +279,7 @@ structural_constraints:
 - Requirement: usar las tablas fiscales existentes, visible en ambos modos, editable/anulable y eliminar `nubefact_requests`.
 - owner: OpenCode / implementación LibreFact
 - approver: Lucas (aprobación humana requerida antes de producción)
-- Commit: pendiente de hash tras el cierre
+- Commit: `67bf19b` (integración 0073); fix de anulación: `552b0b7`
 - Deployment: deshabilitada por defecto hasta migración, pepper y tokens tenant
 
 ## Definition of Done
