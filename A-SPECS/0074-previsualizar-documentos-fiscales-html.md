@@ -392,8 +392,8 @@ structural_constraints:
 - Requirement: previsualización fiscal blanco/negro con datos de certificado, sin QR y descarga PDF A4 para facturas, notas y anulaciones.
 - owner: agente implementador
 - approver: Lucas (humano solicitante)
-- Commit:
-- Deployment: local; sin migración; producción no requiere despliegue fiscal.
+- Commit: `bf4c539`
+- Deployment: local; `app` y `greenter-adapter` reconstruidos y saludables; sin migración de datos.
 
 ## Definition of Done
 

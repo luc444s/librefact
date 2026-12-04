@@ -71,7 +71,7 @@ alembic -c alembic.ini history
 
 Settings are resolved from environment variables prefixed with
 `SYSTUTOR_`. A `.env` file at the repository root is loaded automatically;
-see `.env.example`.
+see the repository root `.env.example`.
 
 | Variable | Default | Purpose |
 |---|---|---|

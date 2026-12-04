@@ -21,17 +21,14 @@ La primera vez el contenedor `app`:
 4. migra y habilita los plugins configurados,
 5. arranca nginx y uvicorn.
 
-Credenciales iniciales (configurables por entorno):
-
-```text
-usuario:  admin@example.com
-password: ChangeMe123!
-```
+Credenciales iniciales: se toman de `SYSTUTOR_SEED_ADMIN_*`. Cámbialas en
+`.env` antes del primer arranque en producción.
 
 ## Variables
 
-Copia `docker/compose.env.example` a `.env` o exporta las variables antes de
-levantar el stack. Docker Compose también lee el `.env` local si existe.
+Copia el único ejemplo de producción, `.env.example` en la raíz del repo, a
+`.env` y reemplaza los valores `change-me`. Docker Compose también lee el
+`.env` local si existe.
 
 Variables importantes:
 
