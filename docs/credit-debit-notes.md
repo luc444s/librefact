@@ -44,6 +44,23 @@ mercadería o gestión comercial.
 - La reserva del ajuste usa bloqueo transaccional del documento afectado y
   restricciones de base de datos para impedir sobreajustes concurrentes.
 
+### 2.3 Relación 1:N entre comprobante y notas
+
+- Una factura o boleta puede tener **múltiples** notas de crédito y
+  **múltiples** notas de débito. La relación es `1:N`, no `1:1`.
+- Un mismo comprobante puede tener notas de crédito y notas de débito a la vez,
+  siempre que cada una corresponda a un motivo válido del catálogo SUNAT y
+  respete las reglas fiscales aplicables.
+- La unicidad de una nota es su propia identidad fiscal
+  (`tenant`, `entorno`, `RUC`, `tipo`, `serie`, `número`) y su idempotencia;
+  nunca la sola referencia al comprobante afectado.
+- Las restricciones de base de datos no deben declarar `affected_emission_id`
+  como único. El límite operativo es el saldo ajustable, el motivo y el estado
+  fiscal de cada nota, no una relación 1:1.
+- El artículo 10 del Reglamento de Comprobantes de Pago regula las
+  modificaciones mediante notas y no establece un límite general de notas por
+  comprobante.
+
 ## 3. Modelo conceptual
 
 ### 3.1 Documento fiscal común

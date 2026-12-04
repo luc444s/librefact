@@ -570,7 +570,8 @@ export function CentroVentasPage() {
             : undefined
         }
         onClose={() => setActiveCreditEmission(null)}
-        maxWidthClassName="max-w-2xl"
+        widthClassName="fiscal-dialog-1100"
+        maxWidthClassName="fiscal-dialog-1100"
         zIndexClassName="fiscal-dialog-overlay"
       >
         {activeCreditEmission ? <CreditNoteSection emission={activeCreditEmission} /> : null}
@@ -585,7 +586,8 @@ export function CentroVentasPage() {
             : undefined
         }
         onClose={() => setActiveDebitEmission(null)}
-        maxWidthClassName="max-w-2xl"
+        widthClassName="fiscal-dialog-1100"
+        maxWidthClassName="fiscal-dialog-1100"
         zIndexClassName="fiscal-dialog-overlay"
       >
         {activeDebitEmission ? <DebitNoteSection emission={activeDebitEmission} /> : null}

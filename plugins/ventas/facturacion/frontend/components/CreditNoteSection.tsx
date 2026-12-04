@@ -11,6 +11,7 @@ import {
   createCreditNote,
   downloadCreditNoteArtifact,
   getCreditNoteBalance,
+  getCreditNotePreview,
   listCreditNotes,
   reconcileCreditNote,
   repairCreditNoteArtifacts,
@@ -23,6 +24,7 @@ import {
   creditNoteReason,
   validateCreditNotePayload,
 } from "../creditNoteReasons";
+import { FiscalDocumentPreviewDialog } from "./FiscalDocumentPreviewDialog";
 
 const ACCEPTED_STATUSES = new Set(["ACCEPTED", "ACCEPTED_WITH_OBSERVATIONS"]);
 
@@ -55,6 +57,7 @@ export function CreditNoteSection({ emission }: CreditNoteSectionProps) {
   ]);
   const [error, setError] = useState<string | null>(null);
   const [downloading, setDownloading] = useState<string | null>(null);
+  const [previewNoteId, setPreviewNoteId] = useState<string | null>(null);
 
   const notesQuery = useQuery({
     queryKey: ["ventas", "credit-notes", emission.id],
@@ -67,6 +70,12 @@ export function CreditNoteSection({ emission }: CreditNoteSectionProps) {
   const seriesQuery = useQuery({
     queryKey: configuracionKeys.documentSeries,
     queryFn: listDocumentSeries,
+  });
+  const notes = notesQuery.data ?? [];
+  const previewQuery = useQuery({
+    queryKey: ["fiscal-preview", "credit-note", previewNoteId],
+    queryFn: () => getCreditNotePreview(previewNoteId!),
+    enabled: Boolean(previewNoteId),
   });
 
   const expectedSeriesPrefix = emission.document_type === "BOLETA" ? "B" : "F";
@@ -86,7 +95,6 @@ export function CreditNoteSection({ emission }: CreditNoteSectionProps) {
     }
   }, [availableSeries, series]);
 
-  const notes = notesQuery.data ?? [];
   const eligible = (emission.document_type === "FACTURA" || emission.document_type === "BOLETA")
     && ACCEPTED_STATUSES.has(emission.status);
   const canIssue = canIssueCreditNote(balance, availableSeries.length);
@@ -459,6 +467,14 @@ export function CreditNoteSection({ emission }: CreditNoteSectionProps) {
                   {downloading === `${note.id}:${kind}` ? "…" : kind.toUpperCase()}
                 </Button>
               ))}
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setPreviewNoteId(note.id)}
+              >
+                Mostrar comprobante
+              </Button>
               {note.tax_status === "UNKNOWN" ? (
                 <>
                   <Button
@@ -486,6 +502,20 @@ export function CreditNoteSection({ emission }: CreditNoteSectionProps) {
         ))}
         {notes.length === 0 ? <p className="text-xs text-muted-foreground">Sin notas de crédito emitidas.</p> : null}
       </div>
+
+      <FiscalDocumentPreviewDialog
+        open={previewNoteId !== null}
+        preview={previewQuery.data ?? null}
+        loading={previewQuery.isLoading}
+        error={
+          previewQuery.error instanceof Error
+            ? previewQuery.error.message
+            : previewQuery.isError
+              ? "No se pudo cargar la previsualización de la nota de crédito."
+              : null
+        }
+        onClose={() => setPreviewNoteId(null)}
+      />
     </div>
   );
 }

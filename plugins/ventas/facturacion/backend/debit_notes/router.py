@@ -5,6 +5,8 @@ from systutor.api.deps import get_db_session
 from systutor.kernel.auth.dependencies import get_current_tenant_context,require_permission
 from . import service
 from .schemas import ArtifactRead,DebitNoteCreate,DebitNoteRead
+from plugins.ventas.facturacion.backend.schemas.preview import FiscalDocumentPreviewRead
+from plugins.ventas.facturacion.backend.services import document_preview
 router=APIRouter(prefix="/fiscal/debit-notes",tags=["ventas-notas-debito"])
 READ=Depends(require_permission("ventas.order.read")); MANAGE=Depends(require_permission("ventas.order.manage"))
 @router.post("",response_model=DebitNoteRead,dependencies=[MANAGE])
@@ -19,6 +21,11 @@ def list_all(affected_document_id:str|None=None,db:Session=Depends(get_db_sessio
 def context(emission_id:str,db:Session=Depends(get_db_session),tenant=Depends(get_current_tenant_context)):
     try:return service.context(db,tenant.current_tenant_id,emission_id)
     except LookupError as exc: raise HTTPException(404,str(exc)) from exc
+@router.get("/{note_id}/preview",response_model=FiscalDocumentPreviewRead,dependencies=[READ])
+def preview(note_id:str,db:Session=Depends(get_db_session),tenant=Depends(get_current_tenant_context)):
+    try:return document_preview.debit_note_preview(db,tenant_id=tenant.current_tenant_id,note_id=note_id)
+    except document_preview.PreviewNotFound as exc: raise HTTPException(404,str(exc)) from exc
+    except document_preview.PreviewError as exc: raise HTTPException(409,{"code":exc.code,"message":str(exc)}) from exc
 @router.get("/{note_id}",response_model=DebitNoteRead,dependencies=[READ])
 def read(note_id:str,db:Session=Depends(get_db_session),tenant=Depends(get_current_tenant_context)):
     note=service.get(db,tenant.current_tenant_id,note_id)

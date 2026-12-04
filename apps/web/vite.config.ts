@@ -46,6 +46,7 @@ const BARE_DEP_ALIASES = [
   "monaco-editor",
   "@react-pdf-viewer/core",
   "@zxing/browser",
+  "jspdf",
 ];
 
 const nodeModulesAliases = Object.fromEntries(

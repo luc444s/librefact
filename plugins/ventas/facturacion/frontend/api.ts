@@ -49,6 +49,106 @@ export type FiscalEmissionPage = {
   offset: number;
 };
 
+export type FiscalPreviewKind = "invoice" | "credit_note" | "debit_note" | "annulment";
+
+export type FiscalPreviewDocument = {
+  series: string;
+  number: number;
+  formatted_number: string;
+  document_type: string;
+  issue_date: string | null;
+  currency: string;
+  environment: string | null;
+};
+
+export type FiscalPreviewIssuer = {
+  ruc: string | null;
+  legal_name: string | null;
+  address: string | null;
+};
+
+export type FiscalPreviewCustomer = {
+  document_type: string | null;
+  document_number: string | null;
+  legal_name: string | null;
+  address: string | null;
+};
+
+export type FiscalPreviewItem = {
+  line: number;
+  description: string;
+  quantity: number;
+  unit_value: number;
+  subtotal: number;
+  igv: number;
+  total: number;
+  tax_rate: number;
+  tax_affectation_code: string;
+};
+
+export type FiscalPreviewTotals = {
+  taxable: number;
+  igv: number;
+  total: number;
+  discount: number;
+  currency: string;
+};
+
+export type FiscalPreviewReference = {
+  document_type: string | null;
+  series: string | null;
+  number: number | null;
+  formatted_number: string | null;
+  reason_code: string | null;
+  reason: string | null;
+};
+
+export type FiscalPreviewStatus = {
+  transport_status: string | null;
+  tax_status: string | null;
+  sunat_code: string | null;
+  sunat_description: string | null;
+  cdr_code: string | null;
+  cdr_description: string | null;
+  ticket: string | null;
+};
+
+export type FiscalPreviewCertificate = {
+  ruc: string | null;
+  legal_name: string | null;
+  subject: string | null;
+  issuer: string | null;
+  serial: string | null;
+  not_before: string | null;
+  not_after: string | null;
+  fingerprint_sha256: string | null;
+};
+
+export type FiscalPreviewAnnulment = {
+  id: string;
+  identifier: string;
+  communication_type: string;
+  generation_date: string | null;
+  sequence: number;
+  reason_code: string | null;
+  reason: string | null;
+  tax_status: string | null;
+  transport_status: string | null;
+};
+
+export type FiscalDocumentPreview = {
+  kind: FiscalPreviewKind;
+  document: FiscalPreviewDocument;
+  issuer: FiscalPreviewIssuer;
+  customer: FiscalPreviewCustomer;
+  items: FiscalPreviewItem[];
+  totals: FiscalPreviewTotals;
+  reference: FiscalPreviewReference | null;
+  status: FiscalPreviewStatus;
+  certificate: FiscalPreviewCertificate | null;
+  annulment: FiscalPreviewAnnulment | null;
+};
+
 export type CreditNoteReasonCode = "01" | "02" | "03" | "04" | "05" | "06" | "07" | "09" | "13";
 
 export type CreditNote = {
@@ -234,6 +334,30 @@ export function listEmissions(params: Record<string, unknown> = {}) {
 
 export function getEmission(id: string) {
   return apiRequest<FiscalEmission>(`${EMISSIONS_BASE}/${id}`);
+}
+
+export function getEmissionPreview(id: string) {
+  return apiRequest<FiscalDocumentPreview>(
+    `${EMISSIONS_BASE}/${encodeURIComponent(id)}/preview`,
+  );
+}
+
+export function getCreditNotePreview(noteId: string) {
+  return apiRequest<FiscalDocumentPreview>(
+    `${FISCAL_BASE}/notes/${encodeURIComponent(noteId)}/preview`,
+  );
+}
+
+export function getDebitNotePreview(noteId: string) {
+  return apiRequest<FiscalDocumentPreview>(
+    `${FISCAL_BASE}/debit-notes/${encodeURIComponent(noteId)}/preview`,
+  );
+}
+
+export function getFiscalAnnulmentPreview(annulmentId: string) {
+  return apiRequest<FiscalDocumentPreview>(
+    `${ANNULMENTS_BASE}/${encodeURIComponent(annulmentId)}/preview`,
+  );
 }
 
 export function downloadEmissionZip(id: string) {

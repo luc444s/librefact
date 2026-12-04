@@ -38,6 +38,11 @@
   max-width: 600px;
 }
 
+.fiscal-dialog-1100 {
+  width: min(1100px, calc(100vw - 2rem));
+  max-width: min(1100px, calc(100vw - 2rem));
+}
+
 .fiscal-dialog-layer {
   z-index: 1010;
 }

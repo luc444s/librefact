@@ -5,6 +5,8 @@ from systutor.api.deps import get_db_session
 from systutor.kernel.auth.dependencies import get_current_tenant_context, require_permission
 from . import service
 from .schemas import ArtifactRead, CreditNoteCreate, CreditNoteRead
+from plugins.ventas.facturacion.backend.schemas.preview import FiscalDocumentPreviewRead
+from plugins.ventas.facturacion.backend.services import document_preview
 
 router = APIRouter(prefix="/fiscal", tags=["ventas-notas-credito"])
 READ = Depends(require_permission("ventas.order.read")); MANAGE = Depends(require_permission("ventas.order.manage"))
@@ -51,6 +53,18 @@ def list_credit_notes(
         limit=min(max(limit, 1), 100),
         offset=max(offset, 0),
     )
+
+
+@router.get("/notes/{note_id}/preview", response_model=FiscalDocumentPreviewRead, dependencies=[READ])
+def read_note_preview(note_id: str, db: Session = Depends(get_db_session), tenant=Depends(get_current_tenant_context)):
+    try:
+        return document_preview.credit_note_preview(
+            db, tenant_id=tenant.current_tenant_id, note_id=note_id
+        )
+    except document_preview.PreviewNotFound as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except document_preview.PreviewError as exc:
+        raise HTTPException(409, {"code": exc.code, "message": str(exc)}) from exc
 
 
 @router.get("/notes/{note_id}", response_model=CreditNoteRead, dependencies=[READ])

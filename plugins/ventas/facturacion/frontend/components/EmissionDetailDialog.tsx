@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 import { useQuery } from "../../../../../apps/web/src/lib/react-query";
 import { Button } from "@systutor/shell/ui/button";
 import { Dialog } from "@systutor/shell/ui/dialog";
-import { downloadEmissionZip, getFiscalAnnulmentByOriginal } from "../api";
+import { downloadEmissionZip, getEmissionPreview, getFiscalAnnulmentByOriginal, getFiscalAnnulmentPreview } from "../api";
 import { CreditNoteSection } from "./CreditNoteSection";
 import { DebitNoteSection } from "./DebitNoteSection";
 import { FiscalAnnulmentSection } from "./FiscalAnnulmentSection";
+import { FiscalDocumentPreviewDialog } from "./FiscalDocumentPreviewDialog";
 import { FiscalStatusBadge } from "./FiscalStatusBadge";
 import type { FiscalEmission } from "../api";
 
@@ -19,17 +20,31 @@ export function EmissionDetailDialog({ emission, onClose }: EmissionDetailDialog
   const [isCreditNoteOpen, setIsCreditNoteOpen] = useState(false);
   const [isDebitNoteOpen, setIsDebitNoteOpen] = useState(false);
   const [isAnnulmentOpen, setIsAnnulmentOpen] = useState(false);
+  const [isAnnulmentPreviewOpen, setIsAnnulmentPreviewOpen] = useState(false);
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const annulmentQuery = useQuery({
     queryKey: ["fiscal-annulment", "original", emission?.id],
     queryFn: () => getFiscalAnnulmentByOriginal(emission!.id),
     enabled: Boolean(emission),
   });
   const fiscalAnnulment = annulmentQuery.data ?? null;
+  const previewQuery = useQuery({
+    queryKey: ["fiscal-preview", "emission", emission?.id],
+    queryFn: () => getEmissionPreview(emission!.id),
+    enabled: Boolean(emission),
+  });
+  const annulmentPreviewQuery = useQuery({
+    queryKey: ["fiscal-preview", "annulment", fiscalAnnulment?.id],
+    queryFn: () => getFiscalAnnulmentPreview(fiscalAnnulment!.id),
+    enabled: Boolean(fiscalAnnulment) && isAnnulmentPreviewOpen,
+  });
 
   useEffect(() => {
     setIsCreditNoteOpen(false);
     setIsDebitNoteOpen(false);
     setIsAnnulmentOpen(false);
+    setIsAnnulmentPreviewOpen(false);
+    setIsPreviewOpen(false);
   }, [emission]);
 
   const handleDownloadZip = async () => {
@@ -56,8 +71,8 @@ export function EmissionDetailDialog({ emission, onClose }: EmissionDetailDialog
         title="Detalle de emisión"
         description={emission ? `${emission.document_type} ${emission.document_series}-${emission.document_number}` : undefined}
         onClose={onClose}
-        widthClassName="fiscal-dialog-600"
-        maxWidthClassName="fiscal-dialog-600"
+        widthClassName="fiscal-dialog-1100"
+        maxWidthClassName="fiscal-dialog-1100"
         actions={emission ? (
           <div className="flex flex-wrap justify-end gap-2">
             {!fiscalAnnulment && (emission.document_type === "FACTURA" || emission.document_type === "BOLETA") &&
@@ -82,6 +97,9 @@ export function EmissionDetailDialog({ emission, onClose }: EmissionDetailDialog
                 {downloadingZip ? "Descargando…" : "Descargar ZIP"}
               </Button>
             ) : null}
+            <Button type="button" variant="secondary" onClick={() => setIsPreviewOpen(true)}>
+              {emission.document_type === "BOLETA" ? "Mostrar boleta" : "Mostrar factura"}
+            </Button>
           </div>
         ) : undefined}
       >
@@ -136,6 +154,16 @@ export function EmissionDetailDialog({ emission, onClose }: EmissionDetailDialog
                 <div className="mt-1 text-xs text-muted-foreground">
                   {fiscalAnnulment.identifier} · Estado SUNAT: {fiscalAnnulment.tax_status}
                 </div>
+                <div className="mt-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setIsAnnulmentPreviewOpen(true)}
+                  >
+                    Ver constancia
+                  </Button>
+                </div>
               </div>
             ) : null}
             {emission.sunat_code && (
@@ -185,7 +213,8 @@ export function EmissionDetailDialog({ emission, onClose }: EmissionDetailDialog
         title="Nota de débito"
         description="Incremento fiscal SUNAT tipo 08"
         onClose={() => setIsDebitNoteOpen(false)}
-        maxWidthClassName="max-w-2xl"
+        widthClassName="fiscal-dialog-1100"
+        maxWidthClassName="fiscal-dialog-1100"
         zIndexClassName="fiscal-dialog-overlay"
       >
         {emission ? <DebitNoteSection emission={emission} /> : null}
@@ -200,11 +229,40 @@ export function EmissionDetailDialog({ emission, onClose }: EmissionDetailDialog
             : undefined
         }
         onClose={() => setIsCreditNoteOpen(false)}
-        maxWidthClassName="max-w-2xl"
+        widthClassName="fiscal-dialog-1100"
+        maxWidthClassName="fiscal-dialog-1100"
         zIndexClassName="fiscal-dialog-overlay"
       >
         {emission ? <CreditNoteSection emission={emission} /> : null}
       </Dialog>
+
+      <FiscalDocumentPreviewDialog
+        open={isPreviewOpen && emission !== null}
+        preview={previewQuery.data ?? null}
+        loading={previewQuery.isLoading}
+        error={
+          previewQuery.error instanceof Error
+            ? previewQuery.error.message
+            : previewQuery.isError
+              ? "No se pudo cargar la previsualización fiscal."
+              : null
+        }
+        onClose={() => setIsPreviewOpen(false)}
+      />
+
+      <FiscalDocumentPreviewDialog
+        open={isAnnulmentPreviewOpen && fiscalAnnulment !== null}
+        preview={annulmentPreviewQuery.data ?? null}
+        loading={annulmentPreviewQuery.isLoading}
+        error={
+          annulmentPreviewQuery.error instanceof Error
+            ? annulmentPreviewQuery.error.message
+            : annulmentPreviewQuery.isError
+              ? "No se pudo cargar la constancia de anulación."
+              : null
+        }
+        onClose={() => setIsAnnulmentPreviewOpen(false)}
+      />
     </>
   );
 }

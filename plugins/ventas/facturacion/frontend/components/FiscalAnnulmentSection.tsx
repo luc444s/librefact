@@ -1,12 +1,13 @@
 import { useState } from "react";
 
-import { useQueryClient } from "../../../../../apps/web/src/lib/react-query";
+import { useQuery, useQueryClient } from "../../../../../apps/web/src/lib/react-query";
 import { Alert } from "@systutor/shell/ui/alert";
 import { Button } from "@systutor/shell/ui/button";
 import { Input } from "@systutor/shell/ui/input";
 
-import { createFiscalAnnulment, reconcileFiscalAnnulment } from "../api";
+import { createFiscalAnnulment, getFiscalAnnulmentPreview, reconcileFiscalAnnulment } from "../api";
 import type { FiscalAnnulment, FiscalEmission } from "../api";
+import { FiscalDocumentPreviewDialog } from "./FiscalDocumentPreviewDialog";
 
 function idempotencyKey(emissionId: string) {
   return `annulment-${emissionId}-${crypto.randomUUID()}`;
@@ -19,6 +20,12 @@ export function FiscalAnnulmentSection({ emission }: { emission: FiscalEmission 
   const [error, setError] = useState<string | null>(null);
   const [annulment, setAnnulment] = useState<FiscalAnnulment | null>(null);
   const [consulting, setConsulting] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const previewQuery = useQuery({
+    queryKey: ["fiscal-preview", "annulment", annulment?.id],
+    queryFn: () => getFiscalAnnulmentPreview(annulment!.id),
+    enabled: Boolean(annulment) && previewOpen,
+  });
 
   const communication = emission.document_type === "BOLETA" ? "RC" : "RA";
 
@@ -58,6 +65,15 @@ export function FiscalAnnulmentSection({ emission }: { emission: FiscalEmission 
           <div><dt className="text-xs uppercase text-muted-foreground">Estado fiscal</dt><dd>{annulment.tax_status}</dd></div>
           <div><dt className="text-xs uppercase text-muted-foreground">Ticket</dt><dd className="break-all">{annulment.ticket ?? "Pendiente"}</dd></div>
         </dl>
+        <div className="flex justify-end">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => setPreviewOpen(true)}
+          >
+            Ver constancia
+          </Button>
+        </div>
         {annulment.ticket && (annulment.tax_status === "PENDING" || annulment.tax_status === "UNKNOWN") ? (
           <div className="flex justify-end">
             <Button
@@ -81,6 +97,19 @@ export function FiscalAnnulmentSection({ emission }: { emission: FiscalEmission 
             </Button>
           </div>
         ) : null}
+        <FiscalDocumentPreviewDialog
+          open={previewOpen}
+          preview={previewQuery.data ?? null}
+          loading={previewQuery.isLoading}
+          error={
+            previewQuery.error instanceof Error
+              ? previewQuery.error.message
+              : previewQuery.isError
+                ? "No se pudo cargar la constancia de anulación."
+                : null
+          }
+          onClose={() => setPreviewOpen(false)}
+        />
       </div>
     );
   }

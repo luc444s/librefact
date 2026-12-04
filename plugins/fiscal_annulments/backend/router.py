@@ -6,9 +6,15 @@ from systutor.api.deps import get_db_session
 from systutor.kernel.auth.dependencies import get_current_tenant_context, require_permission
 
 from plugins.fiscal_annulments.backend.errors import AnnulmentConflict, AnnulmentNotFound
+from plugins.fiscal_annulments.backend.preview import annulment_preview
 from plugins.fiscal_annulments.backend.schemas import AnnulmentCreate, AnnulmentRead, ArtifactRead
 from plugins.fiscal_annulments.backend.services import annulments
 from plugins.fiscal_annulments.backend.services import adapter_client
+from plugins.ventas.facturacion.backend.schemas.preview import FiscalDocumentPreviewRead
+from plugins.ventas.facturacion.backend.services.document_preview import (
+    PreviewError,
+    PreviewNotFound,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -103,6 +109,26 @@ def reconcile(
     except adapter_client.PreTransportError as exc:
         db.rollback()
         raise HTTPException(503, "No se pudo consultar el ticket SUNAT") from exc
+
+
+@router.get(
+    "/{annulment_id}/preview",
+    response_model=FiscalDocumentPreviewRead,
+    dependencies=[READ],
+)
+def preview(
+    annulment_id: str,
+    db: Session = Depends(get_db_session),
+    tenant=Depends(get_current_tenant_context),
+):
+    try:
+        return annulment_preview(
+            db, tenant_id=tenant.current_tenant_id, annulment_id=annulment_id
+        )
+    except PreviewNotFound as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except PreviewError as exc:
+        raise HTTPException(409, {"code": exc.code, "message": str(exc)}) from exc
 
 
 @router.get("/{annulment_id}/artifacts/{kind}", response_model=ArtifactRead, dependencies=[READ])

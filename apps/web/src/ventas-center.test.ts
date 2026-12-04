@@ -272,6 +272,29 @@ describe("Centro de ventas: fase y pestañas", () => {
     expect(countByTab(docs).facturacion).toBe(3);
   });
 
+  it("keeps multiple credit and debit notes for the same emission as separate cards", () => {
+    const order = makeOrder({ id: "o-f", document_type: "FACTURA", document_full_number: "F001-000123" });
+    const emission = makeEmission({ id: "e-f", order_id: "o-f" });
+    const creditOne = makeCreditNote({ id: "c-1", affected_emission_id: "e-f", number: 1 });
+    const creditTwo = makeCreditNote({ id: "c-2", affected_emission_id: "e-f", number: 2 });
+    const debitOne = makeDebitNote({ id: "d-1", affected_document_id: "e-f", number: 1 });
+    const debitTwo = makeDebitNote({ id: "d-2", affected_document_id: "e-f", number: 2 });
+
+    const docs = feedWith({
+      orders: [order],
+      emissions: [emission],
+      creditNotes: [creditOne, creditTwo],
+      debitNotes: [debitOne, debitTwo],
+    });
+
+    const noteDocs = docs.filter((doc) => doc.note);
+    expect(noteDocs).toHaveLength(4);
+    expect(new Set(noteDocs.map((doc) => doc.id)).size).toBe(4);
+    expect(filterByTab(docs, "notas-credito")).toHaveLength(2);
+    expect(filterByTab(docs, "notas-debito")).toHaveLength(2);
+    expect(noteDocs.every((doc) => doc.emission?.id === "e-f")).toBe(true);
+  });
+
   it("places despatches in Guías and orders Everything by updatedAt without duplicates", () => {
     const order = makeOrder({
       id: "o-f",

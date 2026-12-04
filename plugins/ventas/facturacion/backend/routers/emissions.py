@@ -10,11 +10,12 @@ from systutor.api.deps import get_db_session
 from systutor.kernel.auth.dependencies import get_current_tenant_context, require_permission
 
 from plugins.ventas.facturacion.backend.schemas import (
+    FiscalDocumentPreviewRead,
     FiscalEmissionPageRead,
     FiscalEmissionRead,
     RetryEmissionRequest,
 )
-from plugins.ventas.facturacion.backend.services import emissions
+from plugins.ventas.facturacion.backend.services import document_preview, emissions
 
 router = APIRouter(prefix="/emissions", tags=["ventas-emisiones"])
 
@@ -63,6 +64,26 @@ def get_emission_endpoint(
     if emission is None:
         raise HTTPException(status_code=404, detail="Emisión no encontrada")
     return FiscalEmissionRead.model_validate(emission)
+
+
+@router.get("/{emission_id}/preview", response_model=FiscalDocumentPreviewRead, dependencies=[REQUIRE_EMISSION_READ])
+def preview_emission_endpoint(
+    emission_id: str,
+    db: Session = DB_SESSION,
+    tenant_context=Depends(get_current_tenant_context),
+) -> FiscalDocumentPreviewRead:
+    try:
+        return document_preview.emission_preview(
+            db,
+            tenant_id=tenant_context.current_tenant_id,
+            emission_id=emission_id,
+        )
+    except document_preview.PreviewNotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except document_preview.PreviewError as exc:
+        raise HTTPException(
+            status_code=409, detail={"code": exc.code, "message": str(exc)}
+        ) from exc
 
 
 @router.get("/{emission_id}/zip", dependencies=[REQUIRE_EMISSION_READ])
