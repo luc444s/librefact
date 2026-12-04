@@ -1,0 +1,106 @@
+name: librefact
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-librefact}
+      POSTGRES_USER: ${POSTGRES_USER:-librefact}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-librefact}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build:
+      context: .
+      dockerfile: docker/app/Dockerfile
+      args:
+        VITE_API_BASE_URL: ""
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      SYSTUTOR_ENV: ${SYSTUTOR_ENV:-production}
+      SYSTUTOR_DEBUG: "false"
+      SYSTUTOR_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-librefact}:${POSTGRES_PASSWORD:-librefact}@db:5432/${POSTGRES_DB:-librefact}
+      SYSTUTOR_PLUGINS_DIR: /app/plugins
+      SYSTUTOR_CORS_ORIGINS: ${SYSTUTOR_CORS_ORIGINS:-http://localhost:8098,http://127.0.0.1:8098}
+      SYSTUTOR_JWT_SECRET_KEY: ${SYSTUTOR_JWT_SECRET_KEY:-change-me-in-production}
+      SYSTUTOR_SEED_ADMIN_EMAIL: ${SYSTUTOR_SEED_ADMIN_EMAIL:-admin@example.com}
+      SYSTUTOR_SEED_ADMIN_PASSWORD: ${SYSTUTOR_SEED_ADMIN_PASSWORD:-ChangeMe123!}
+      SYSTUTOR_SEED_ADMIN_FULL_NAME: ${SYSTUTOR_SEED_ADMIN_FULL_NAME:-System Admin}
+      SYSTUTOR_SEED_TENANT_NAME: ${SYSTUTOR_SEED_TENANT_NAME:-Demo Tenant}
+      SYSTUTOR_SEED_TENANT_SLUG: ${SYSTUTOR_SEED_TENANT_SLUG:-demo}
+      SYSTUTOR_SEED_BRANCH_NAME: ${SYSTUTOR_SEED_BRANCH_NAME:-Main Branch}
+      SYSTUTOR_SEED_BRANCH_CODE: ${SYSTUTOR_SEED_BRANCH_CODE:-MAIN}
+      SYSTUTOR_ENABLED_PLUGINS: ${SYSTUTOR_ENABLED_PLUGINS:-crm,configuracion,compras,ventas,stock,gre,fiscal_queue,fiscal_annulments,nubefact_compat}
+      UVICORN_WORKERS: ${UVICORN_WORKERS:-1}
+      LIBREFACT_ADAPTER_URL: http://greenter-adapter:8099
+      LIBREFACT_FISCAL_WORKER_TOKEN: ${LIBREFACT_FISCAL_WORKER_TOKEN:-librefact-local-fiscal-worker}
+      LIBREFACT_SUNAT_CERTIFICATE_PFX_PATH: /app/secrets/certs/sunat.p12
+      LIBREFACT_SUNAT_CERTIFICATE_PEM_PATH: /app/secrets/certs/sunat.pem
+    ports:
+      - "${APP_PORT:-8098}:80"
+    volumes:
+      - backend_storage:/app/storage
+      - ./secrets:/app/secrets:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+  greenter-adapter:
+    build:
+      context: .
+      dockerfile: docker/greenter-adapter/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      LIBREFACT_SUNAT_CERTIFICATE_PFX_PATH: /app/secrets/certs/sunat.p12
+      LIBREFACT_SUNAT_CERTIFICATE_PEM_PATH: /app/secrets/certs/sunat.pem
+    volumes:
+      - ./secrets:/app/secrets
+    healthcheck:
+      test: ["CMD-SHELL", "php -r '$$f=@fsockopen(\"127.0.0.1\",8099); exit($$f?0:1);'"]
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
+
+  sunat-worker:
+    build:
+      context: .
+      dockerfile: docker/sunat-worker/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      LIBREFACT_DATABASE_URL: postgresql://${POSTGRES_USER:-librefact}:${POSTGRES_PASSWORD:-librefact}@db:5432/${POSTGRES_DB:-librefact}
+      LIBREFACT_FISCAL_API_URL: http://app:8000/api/v1/plugins/fiscal_queue
+      LIBREFACT_FISCAL_WORKER_TOKEN: ${LIBREFACT_FISCAL_WORKER_TOKEN:-librefact-local-fiscal-worker}
+      LIBREFACT_FISCAL_WORKER_HEALTH_BIND: 0.0.0.0:9108
+    depends_on:
+      db:
+        condition: service_healthy
+      app:
+        condition: service_healthy
+
+networks:
+  default:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: ${COMPOSE_SUBNET:-10.213.0.0/24}
+
+volumes:
+  postgres_data:
+  backend_storage:
