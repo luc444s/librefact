@@ -1,0 +1,27 @@
+{
+  "id": "ventas",
+  "name": "Ventas",
+  "version": "0.1.0",
+  "api_version": "1",
+  "requires": [
+    "crm"
+  ],
+  "backend_entrypoint": "backend.plugin:register",
+  "frontend_entrypoint": "frontend/register.ts",
+  "permissions": [
+    "ventas.customer.read",
+    "ventas.customer.manage",
+    "ventas.order.read",
+    "ventas.order.create",
+    "ventas.order.manage"
+  ],
+  "events": [
+    "ventas.order.created",
+    "ventas.order.status_changed",
+    "ventas.order.confirmed",
+    "ventas.order.dispatched",
+    "ventas.order.cancelled",
+    "ventas.order.closed"
+  ],
+  "description": "Dominio de ventas con pedidos e integracion con CRM."
+}

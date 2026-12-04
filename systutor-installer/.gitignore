@@ -1,0 +1,7 @@
+vendor/
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+package.json
+apps/web/

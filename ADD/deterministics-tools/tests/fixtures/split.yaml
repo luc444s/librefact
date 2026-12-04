@@ -1,0 +1,5 @@
+source: sample.py
+strategy: ast_symbols
+outputs: {}
+validation:
+  idempotence: true

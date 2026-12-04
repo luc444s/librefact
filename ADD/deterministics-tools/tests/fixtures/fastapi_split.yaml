@@ -1,0 +1,16 @@
+source: fastapi_router.py
+strategy: fastapi_router
+outputs:
+  products: endpoints/products.py
+  pricing: endpoints/pricing.py
+  categories: endpoints/categories.py
+groups:
+  products:
+    route_prefixes:
+      - /products
+  pricing:
+    route_prefixes:
+      - /products/{product_id}/prices
+  categories:
+    route_prefixes:
+      - /catalog
