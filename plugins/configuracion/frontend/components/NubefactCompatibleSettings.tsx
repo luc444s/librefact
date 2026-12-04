@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { useMutation, useQuery, useQueryClient } from "../../../../apps/web/src/lib/react-query";
 import { Alert } from "@systutor/shell/ui/alert";
@@ -9,6 +9,7 @@ import { Select } from "@systutor/shell/ui/select";
 import {
   configuracionKeys,
   createNubefactCredential,
+  getCertificate,
   getNubefactCredentials,
   revokeNubefactCredential,
 } from "../api";
@@ -29,6 +30,19 @@ export function NubefactCompatibleSettings() {
     queryKey: configuracionKeys.nubefactCredentials(page),
     queryFn: () => getNubefactCredentials(page),
   });
+
+  const certificateQuery = useQuery({
+    queryKey: configuracionKeys.certificate,
+    queryFn: getCertificate,
+  });
+
+  const certificateRuc = certificateQuery.data?.ruc?.trim() ?? "";
+
+  useEffect(() => {
+    if (certificateRuc) {
+      setRuc(certificateRuc);
+    }
+  }, [certificateRuc]);
 
   const createMutation = useMutation({
     mutationFn: createNubefactCredential,
@@ -57,7 +71,7 @@ export function NubefactCompatibleSettings() {
     : integration ? `/api/v1/${integration.integration_uuid}` : null;
 
   function generateToken() {
-    const effectiveRuc = integration?.issuer_ruc ?? ruc.trim();
+    const effectiveRuc = integration?.issuer_ruc ?? (certificateRuc || ruc.trim());
     const effectiveRate = integration?.rate_limit_per_minute ?? Number(rateLimit);
     if (!/^\d{11}$/.test(effectiveRuc)) {
       setError("El RUC emisor debe tener 11 dígitos.");
@@ -136,7 +150,35 @@ export function NubefactCompatibleSettings() {
           <div className="grid gap-4 sm:grid-cols-3">
             <label className="space-y-1 text-sm">
               <span>RUC emisor</span>
-              <Input value={ruc} onChange={(event) => setRuc(event.target.value)} maxLength={11} inputMode="numeric" />
+              {certificateRuc ? (
+                <>
+                  <Input
+                    value={certificateRuc}
+                    readOnly
+                    aria-label="RUC emisor tomado del certificado SUNAT"
+                  />
+                  <span className="block text-xs text-muted-foreground">
+                    Tomado automáticamente del certificado SUNAT configurado.
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Input
+                    value={ruc}
+                    onChange={(event) => setRuc(event.target.value)}
+                    maxLength={11}
+                    inputMode="numeric"
+                    placeholder="11 dígitos"
+                  />
+                  <span className="block text-xs text-muted-foreground">
+                    {certificateQuery.isLoading
+                      ? "Buscando el RUC del certificado…"
+                      : certificateQuery.error
+                        ? "No se pudo leer el certificado; ingresa el RUC manualmente."
+                        : "No hay certificado configurado; ingresa el RUC manualmente."}
+                  </span>
+                </>
+              )}
             </label>
             <label className="space-y-1 text-sm">
               <span>Entorno</span>
@@ -157,7 +199,11 @@ export function NubefactCompatibleSettings() {
             <span>Etiqueta del nuevo token (opcional)</span>
             <Input value={label} onChange={(event) => setLabel(event.target.value)} placeholder="ERP producción" maxLength={100} />
           </label>
-          <Button type="button" disabled={createMutation.isPending} onClick={generateToken}>
+          <Button
+            type="button"
+            disabled={createMutation.isPending || (!integration && certificateQuery.isLoading)}
+            onClick={generateToken}
+          >
             {createMutation.isPending ? "Generando…" : integration ? "Rotar / generar token" : "Crear integración y token"}
           </Button>
         </div>
