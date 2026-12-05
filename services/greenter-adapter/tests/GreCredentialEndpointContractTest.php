@@ -93,6 +93,30 @@ final class GreCredentialEndpointContractTest extends TestCase
         CertificateTestFactory::removeDirectory($greRoot);
     }
 
+    public function testPreflightReturnsStableCodesForInvalidKeyAndCorruptedBlob(): void
+    {
+        $certificateRoot = sys_get_temp_dir() . '/librefact-cert-endpoint-' . bin2hex(random_bytes(6));
+        $greRoot = sys_get_temp_dir() . '/librefact-gre-endpoint-' . bin2hex(random_bytes(6));
+        $fixture = CertificateTestFactory::make('test-p12-password');
+        (new CertificateStore($certificateRoot))->store('20123456789', $fixture['certificate_pem'], [
+            'sol_user' => 'test-sol-user', 'sol_password' => 'test-sol-password',
+        ]);
+
+        $validStore = new GreCredentialStore($greRoot, base64_encode(random_bytes(32)));
+        $validStore->store('20123456789', 'BETA', 'synthetic-client', 'synthetic-secret');
+        $blob = $greRoot . '/20123456789/BETA.json';
+
+        $invalidKey = new GreCredentialEndpoint(new GreCredentialStore($greRoot, 'invalid'), new CertificateStore($certificateRoot));
+        self::assertSame('INVALID_SECRET_KEY', $invalidKey->handle('GET', '/gre-credentials/20123456789/BETA/preflight', [])['body']['code']);
+
+        file_put_contents($blob, '{"version":1,"nonce":"invalid","ciphertext":"invalid"}');
+        $corrupted = new GreCredentialEndpoint($validStore, new CertificateStore($certificateRoot));
+        self::assertSame('GRE_CREDENTIALS_CORRUPTED', $corrupted->handle('GET', '/gre-credentials/20123456789/BETA/preflight', [])['body']['code']);
+
+        CertificateTestFactory::removeDirectory($certificateRoot);
+        CertificateTestFactory::removeDirectory($greRoot);
+    }
+
     public function testPreflightRejectsUnreadableAndExpiredCertificates(): void
     {
         $unreadableRoot = sys_get_temp_dir() . '/librefact-cert-endpoint-' . bin2hex(random_bytes(6));
