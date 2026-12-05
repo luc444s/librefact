@@ -42,6 +42,10 @@ services:
       SYSTUTOR_ENABLED_PLUGINS: ${SYSTUTOR_ENABLED_PLUGINS:-crm,configuracion,compras,ventas,stock,gre,fiscal_queue,fiscal_annulments,nubefact_compat}
       UVICORN_WORKERS: ${UVICORN_WORKERS:-1}
       LIBREFACT_ADAPTER_URL: http://greenter-adapter:8099
+      # Entorno fiscal obligatorio: no hay fallback en código.
+      LIBREFACT_GRE_ENVIRONMENT: ${LIBREFACT_GRE_ENVIRONMENT:?Define LIBREFACT_GRE_ENVIRONMENT en .env (BETA o PRODUCTION)}
+      LIBREFACT_SUNAT_ENV: ${LIBREFACT_SUNAT_ENV:?Define LIBREFACT_SUNAT_ENV en .env (BETA o PRODUCTION)}
+      LIBREFACT_ALLOW_PRODUCTION: ${LIBREFACT_ALLOW_PRODUCTION:-0}
     ports:
       - "${APP_PORT:-8098}:80"
     volumes:
@@ -60,6 +64,11 @@ services:
     env_file:
       - path: .env
         required: false
+    environment:
+      # Entorno fiscal obligatorio: no hay fallback en código.
+      LIBREFACT_GRE_ENVIRONMENT: ${LIBREFACT_GRE_ENVIRONMENT:?Define LIBREFACT_GRE_ENVIRONMENT en .env (BETA o PRODUCTION)}
+      LIBREFACT_SUNAT_ENV: ${LIBREFACT_SUNAT_ENV:?Define LIBREFACT_SUNAT_ENV en .env (BETA o PRODUCTION)}
+      LIBREFACT_ALLOW_PRODUCTION: ${LIBREFACT_ALLOW_PRODUCTION:-0}
     volumes:
       - runtime_secrets:/run/librefact:ro
       - ./secrets:/app/secrets

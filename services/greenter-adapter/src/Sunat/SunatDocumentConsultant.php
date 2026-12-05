@@ -9,6 +9,7 @@ use Greenter\Ws\Services\ConsultCdrService;
 use Greenter\Ws\Services\SoapClient;
 use Greenter\Ws\Services\SunatEndpoints;
 use Greenter\Ws\Services\WsdlProvider;
+use Librefact\GreenterAdapter\Support\SunatEnvironment;
 
 /**
  * Read-only SUNAT document status consultation.
@@ -60,7 +61,7 @@ final class SunatDocumentConsultant
 
     private function isBeta(): bool
     {
-        return strtolower((string) (getenv('LIBREFACT_SUNAT_ENV') ?: 'beta')) === 'beta';
+        return SunatEnvironment::required() === 'beta';
     }
 
     private function service(SunatSubmissionCredentials $credentials): object
@@ -83,7 +84,7 @@ final class SunatDocumentConsultant
             return $configured;
         }
 
-        $environment = strtolower((string) (getenv('LIBREFACT_SUNAT_ENV') ?: 'beta'));
+        $environment = SunatEnvironment::required();
 
         return $environment === 'beta' ? self::BETA_CONSULT_ENDPOINT : SunatEndpoints::FE_CONSULTA_CDR;
     }

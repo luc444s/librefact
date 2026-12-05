@@ -5,14 +5,9 @@ import os
 from pathlib import Path
 from uuid import uuid4
 
-from sqlalchemy import select, text, update
-
 import systutor.kernel.models  # noqa: F401 - register core tables before plugin DDL
-
 from app.main import app
-from plugins.configuracion.backend.models import ConfigDocumentSeries
-from plugins.configuracion.backend.services import provision_tenant_defaults
-from plugins.gre.backend.models import GreSeries
+from sqlalchemy import select, text, update
 from systutor.api.seed import seed_demo_data
 from systutor.core.database import build_session_factory
 from systutor.kernel.plugins.persistent import (
@@ -20,6 +15,11 @@ from systutor.kernel.plugins.persistent import (
     sync_plugin_registry_state,
     upgrade_plugin,
 )
+
+from plugins.configuracion.backend.models import ConfigDocumentSeries
+from plugins.configuracion.backend.services import provision_tenant_defaults
+from plugins.gre.backend.config import configured_environment
+from plugins.gre.backend.models import GreSeries
 
 DEFAULT_PLUGINS = (
     "crm",
@@ -109,7 +109,7 @@ def _apply_document_series(
 def _apply_gre_series(db, *, tenant_id: str, items: list[dict]) -> int:
     applied = 0
     default_ruc = os.getenv("LIBREFACT_SUNAT_RUC", "").strip()
-    default_environment = os.getenv("LIBREFACT_GRE_ENVIRONMENT", "BETA").upper()
+    default_environment = configured_environment()
 
     for item in items:
         issuer_ruc = str(item.get("issuer_ruc") or default_ruc).strip()

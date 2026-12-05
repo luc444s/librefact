@@ -11,6 +11,7 @@ from plugins.configuracion.backend.certificate_models import ConfigSunatCertific
 from plugins.configuracion.backend.models import ConfigDocumentSeries
 from plugins.fiscal_queue.backend.services import queue as fiscal_queue
 from plugins.ventas.facturacion.backend import fiscal_status
+from plugins.ventas.facturacion.backend.config import configured_environment
 from plugins.ventas.facturacion.backend.models import (
     FiscalDebitNote,
     FiscalDebitNoteItem,
@@ -83,7 +84,8 @@ def create(db:Session,*,tenant_id,idempotency_key,request):
         return existing
     emission=db.scalar(select(FiscalEmission).where(FiscalEmission.id==request["affected_document_id"],FiscalEmission.tenant_id==tenant_id).with_for_update())
     if not emission: raise LookupError("Documento afectado no encontrado")
-    if emission.document_type not in ADJUSTABLE_DOCUMENT_TYPES or emission.status not in ACCEPTED_SOURCE_STATUSES or emission.environment!="BETA": raise ValueError("La nota requiere una factura o boleta BETA aceptada")
+    environment=configured_environment()
+    if emission.document_type not in ADJUSTABLE_DOCUMENT_TYPES or emission.status not in ACCEPTED_SOURCE_STATUSES or (emission.environment or "").upper()!=environment: raise ValueError(f"La nota requiere una factura o boleta {environment} aceptada")
     _validate_affected_series(emission,request["series"])
     snapshot=json.loads(emission.request_payload or "null")
     if not snapshot: raise LookupError("Snapshot fiscal no encontrado")
@@ -108,11 +110,11 @@ def create(db:Session,*,tenant_id,idempotency_key,request):
         allocated=distribute(request["amount"],[{"source":x,"total":x.total,"tax_rate":x.tax_rate} for x in sources])
         effects=[(x["source"],x["taxable"],x["igv"],x["total"]) for x in allocated]
     taxable=sum(x[1] for x in effects); igv=sum(x[2] for x in effects); total=sum(x[3] for x in effects)
-    sequence=db.scalar(select(FiscalSequence).where(FiscalSequence.tenant_id==tenant_id,FiscalSequence.issuer_ruc==ruc,FiscalSequence.environment=="BETA",FiscalSequence.document_type=="08",FiscalSequence.series==request["series"]).with_for_update())
-    if not sequence: sequence=FiscalSequence(tenant_id=tenant_id,issuer_ruc=ruc,environment="BETA",document_type="08",series=request["series"],next_number=1); db.add(sequence); db.flush()
+    sequence=db.scalar(select(FiscalSequence).where(FiscalSequence.tenant_id==tenant_id,FiscalSequence.issuer_ruc==ruc,FiscalSequence.environment==environment,FiscalSequence.document_type=="08",FiscalSequence.series==request["series"]).with_for_update())
+    if not sequence: sequence=FiscalSequence(tenant_id=tenant_id,issuer_ruc=ruc,environment=environment,document_type="08",series=request["series"],next_number=1); db.add(sequence); db.flush()
     number=sequence.next_number; sequence.next_number+=1
-    payload={**snapshot,"environment":"BETA","document":{**snapshot["document"],"type":"debit_note","serie":request["series"],"number":number,"issue_date":date.today().isoformat()},"reference":{"document_type":_affected_sunat_type(emission),"serie":emission.document_series,"number":emission.document_number,"reason_code":request["reason_code"],"reason":request["reason"],"catalog_version":CATALOG_VERSION,"mechanism":mechanism},"items":[{"description":s.description,"quantity":1,"unit_value":float(t),"subtotal":float(t),"igv":float(i),"tax_rate":float(s.tax_rate),"tax_affectation_code":s.tax_affectation_code,"total":float(a),"unit_code":s.unit_code or "NIU"} for s,t,i,a in effects],"totals":{"taxable":float(taxable),"igv":float(igv),"total":float(total)}}
-    note=FiscalDebitNote(tenant_id=tenant_id,affected_emission_id=emission.id,environment="BETA",issuer_ruc=ruc,series=request["series"],number=number,currency=currency,reason_code=request["reason_code"],reason=request["reason"],affected_document_type=_affected_sunat_type(emission),affected_series=emission.document_series,affected_number=emission.document_number,total=total,taxable=taxable,igv=igv,mechanism=mechanism,catalog_version=CATALOG_VERSION,snapshot_json=canonical(payload),payload_hash=digest,idempotency_key=idempotency_key,transport_status="SENDING")
+    payload={**snapshot,"environment":environment,"document":{**snapshot["document"],"type":"debit_note","serie":request["series"],"number":number,"issue_date":date.today().isoformat()},"reference":{"document_type":_affected_sunat_type(emission),"serie":emission.document_series,"number":emission.document_number,"reason_code":request["reason_code"],"reason":request["reason"],"catalog_version":CATALOG_VERSION,"mechanism":mechanism},"items":[{"description":s.description,"quantity":1,"unit_value":float(t),"subtotal":float(t),"igv":float(i),"tax_rate":float(s.tax_rate),"tax_affectation_code":s.tax_affectation_code,"total":float(a),"unit_code":s.unit_code or "NIU"} for s,t,i,a in effects],"totals":{"taxable":float(taxable),"igv":float(igv),"total":float(total)}}
+    note=FiscalDebitNote(tenant_id=tenant_id,affected_emission_id=emission.id,environment=environment,issuer_ruc=ruc,series=request["series"],number=number,currency=currency,reason_code=request["reason_code"],reason=request["reason"],affected_document_type=_affected_sunat_type(emission),affected_series=emission.document_series,affected_number=emission.document_number,total=total,taxable=taxable,igv=igv,mechanism=mechanism,catalog_version=CATALOG_VERSION,snapshot_json=canonical(payload),payload_hash=digest,idempotency_key=idempotency_key,transport_status="SENDING")
     db.add(note); db.flush()
     for s,t,i,a in effects: db.add(FiscalDebitNoteItem(tenant_id=tenant_id,debit_note_id=note.id,emission_item_id=s.id,line_number=s.line_number,description=s.description,taxable=t,igv=i,total=a,tax_rate=s.tax_rate,tax_affectation_code=s.tax_affectation_code))
     try:_apply(note,adapter_client.emit_document(payload))

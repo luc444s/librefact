@@ -39,6 +39,24 @@ final class EmitDocumentEnvironmentGuardTest extends TestCase
         self::assertSame('PRODUCTION_NOT_ALLOWED', $response['body']['errors'][0]['code']);
     }
 
+    public function testMissingEnvironmentIsRejectedInsteadOfDefaultingToBeta(): void
+    {
+        putenv('LIBREFACT_SUNAT_ENV');
+
+        $payload = json_decode(
+            file_get_contents(__DIR__ . '/fixtures/emit_invoice_minimal.json'),
+            true,
+            512,
+            JSON_THROW_ON_ERROR
+        );
+        $payload['auto_execute'] = true;
+
+        $response = (new EmitDocumentEndpoint())->handle('POST', '/documents/emit', $payload);
+
+        self::assertSame(400, $response['status_code']);
+        self::assertSame('ENV_INVALID', $response['body']['errors'][0]['code']);
+    }
+
     private function restore(string $name, $previous): void
     {
         if ($previous === false) {

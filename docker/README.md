@@ -61,6 +61,22 @@ Otras variables importantes:
 - `SYSTUTOR_SEED_*`
 - `SYSTUTOR_ENABLED_PLUGINS`
 
+## Entorno fiscal: sin valores implícitos
+
+El entorno fiscal es propiedad del despliegue. La app y el adaptador ya no
+eligen un entorno por defecto: si falta la variable, fallan cerrado.
+
+- `LIBREFACT_SUNAT_ENV=BETA|PRODUCTION` — emisión de facturas, boletas y notas.
+- `LIBREFACT_GRE_ENVIRONMENT=BETA|PRODUCTION|...` — guías de remisión.
+- `LIBREFACT_ALLOW_PRODUCTION=1` — el adaptador exige esta habilitación
+  explícita para emitir en `PRODUCTION`; sin ella responde
+  `PRODUCTION_NOT_ALLOWED`.
+
+`BETA` en GRE significa **sandbox de Nubefact**, no el beta de SUNAT
+producción. Cambiar cualquiera de estas variables requiere recrear los
+contenedores (`docker compose up -d --force-recreate app greenter-adapter`);
+`restart` no recarga `env_file`.
+
 Los certificados, credenciales GRE y caché de tokens se comparten mediante el
 host bind `./secrets` montado en `/app/secrets`. Puede empezar vacío: el
 certificado no es requisito de arranque y se sube después desde Configuración.

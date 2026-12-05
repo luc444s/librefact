@@ -61,7 +61,15 @@ def test_config_environment_comes_from_deployment_env(monkeypatch):
 
 def test_config_environment_rejects_unknown_values(monkeypatch):
     monkeypatch.setenv("LIBREFACT_GRE_ENVIRONMENT", "invented")
-    assert configured_environment() == "BETA"
+    with pytest.raises(ValueError):
+        configured_environment()
+
+
+def test_config_environment_requires_a_value(monkeypatch, tmp_path):
+    monkeypatch.delenv("LIBREFACT_GRE_ENVIRONMENT", raising=False)
+    monkeypatch.setattr("plugins.gre.backend.config.REPO_ENV_FILE", tmp_path / "missing.env")
+    with pytest.raises(ValueError):
+        configured_environment()
 
 
 def test_request_never_accepts_an_arbitrary_issuer_ruc():

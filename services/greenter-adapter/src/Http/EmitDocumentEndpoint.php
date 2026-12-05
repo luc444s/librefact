@@ -13,6 +13,7 @@ use Librefact\GreenterAdapter\Sunat\SunatDocumentConsultant;
 use Librefact\GreenterAdapter\Sunat\SunatInvoiceSender;
 use Librefact\GreenterAdapter\Sunat\SunatSubmissionCredentials;
 use Librefact\GreenterAdapter\Support\EnvFileLoader;
+use Librefact\GreenterAdapter\Support\SunatEnvironment;
 use Librefact\GreenterAdapter\Validation\EmitDocumentPayloadValidator;
 use Librefact\GreenterAdapter\Xml\EmitDocumentXmlGenerator;
 use Librefact\GreenterAdapter\Xml\EmitDocumentXmlSigner;
@@ -483,15 +484,18 @@ final class EmitDocumentEndpoint
         $envFile = getenv('LIBREFACT_SUNAT_ENV_FILE') ?: '/app/.env.sunat';
         EnvFileLoader::load($envFile);
 
-        $env = strtolower((string) (getenv('LIBREFACT_SUNAT_ENV') ?: 'beta'));
-        if (!in_array($env, ['beta', 'production'], true)) {
+        $env = SunatEnvironment::value();
+        if ($env === null) {
             return [
                 'status_code' => 400,
                 'body' => [
                     'success' => false,
                     'status' => 'error',
                     'provider' => 'PE_SUNAT_GREENTER',
-                    'errors' => [['code' => 'ENV_INVALID', 'message' => 'Entorno SUNAT no soportado.']],
+                    'errors' => [[
+                        'code' => 'ENV_INVALID',
+                        'message' => 'LIBREFACT_SUNAT_ENV debe estar definido como beta o production.',
+                    ]],
                 ],
             ];
         }
@@ -550,7 +554,7 @@ final class EmitDocumentEndpoint
             return $configured;
         }
 
-        $environment = strtolower((string) (getenv('LIBREFACT_SUNAT_ENV') ?: 'beta'));
+        $environment = SunatEnvironment::required();
 
         return $environment === 'production'
             ? SunatEndpoints::FE_PRODUCCION

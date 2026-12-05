@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from plugins.ventas.backend.models import SalesOrder
 from plugins.ventas.facturacion.backend import fiscal_status
+from plugins.ventas.facturacion.backend.config import configured_environment
 from plugins.ventas.facturacion.backend.models import FiscalEmission
 from plugins.ventas.facturacion.backend.services import (
     adapter_client,
@@ -327,7 +328,7 @@ def emit_order(db: Session, *, tenant_id: str, order_id: str) -> FiscalEmission:
         document_series=order.document_series or "",
         document_number=order.document_number or 0,
         status="SENDING",
-        environment=os.getenv("LIBREFACT_SUNAT_ENV", "PRODUCTION").upper(),
+        environment=configured_environment(),
         attempt_count=1,
         last_attempt_at=datetime.now(UTC),
         request_payload=json.dumps(payload),

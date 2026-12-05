@@ -14,6 +14,7 @@ from plugins.configuracion.backend.certificate_models import ConfigSunatCertific
 from plugins.configuracion.backend.models import ConfigDocumentSeries
 from plugins.fiscal_queue.backend.services import queue as fiscal_queue
 from plugins.ventas.facturacion.backend import fiscal_status
+from plugins.ventas.facturacion.backend.config import configured_environment
 from plugins.ventas.facturacion.backend.models import (
     FiscalCreditNote,
     FiscalCreditNoteItem,
@@ -198,10 +199,13 @@ def preflight(db: Session, *, tenant_id: str, emission: FiscalEmission, request:
     snapshot = json.loads(emission.request_payload)
     ruc = snapshot.get("issuer", {}).get("ruc")
     environment = (emission.environment or "").upper()
+    deployment_environment = configured_environment()
     if environment not in ("BETA", "PRODUCTION"):
         raise ValueError("No se puede demostrar el entorno fiscal del comprobante")
-    if environment != "BETA":
-        raise ValueError("El comprobante afectado no pertenece al entorno BETA")
+    if environment != deployment_environment:
+        raise ValueError(
+            f"El comprobante afectado pertenece a {environment} y el despliegue opera en {deployment_environment}"
+        )
     if not ruc or not snapshot.get("document", {}).get("currency") or not snapshot.get("totals"):
         raise LookupError("Snapshot fiscal incompleto")
     configured = db.scalar(select(ConfigDocumentSeries.id).where(
