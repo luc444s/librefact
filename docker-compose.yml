@@ -91,6 +91,10 @@ services:
       LIBREFACT_DATABASE_URL: postgresql://${POSTGRES_USER:-librefact}:${POSTGRES_PASSWORD:-librefact}@db:5432/${POSTGRES_DB:-librefact}
       LIBREFACT_FISCAL_API_URL: http://app:8000/api/v1/plugins/fiscal_queue
       LIBREFACT_FISCAL_WORKER_HEALTH_BIND: 0.0.0.0:9108
+      # Entorno fiscal obligatorio: no hay fallback en código.
+      LIBREFACT_GRE_ENVIRONMENT: ${LIBREFACT_GRE_ENVIRONMENT:?Define LIBREFACT_GRE_ENVIRONMENT en .env (BETA o PRODUCTION)}
+      LIBREFACT_SUNAT_ENV: ${LIBREFACT_SUNAT_ENV:?Define LIBREFACT_SUNAT_ENV en .env (BETA o PRODUCTION)}
+      LIBREFACT_ALLOW_PRODUCTION: ${LIBREFACT_ALLOW_PRODUCTION:-0}
     volumes:
       - runtime_secrets:/run/librefact:ro
     depends_on:
