@@ -76,6 +76,9 @@ services:
     volumes:
       - runtime_secrets:/run/librefact:ro
       - ./secrets:/app/secrets
+    networks:
+      - default
+      - egress
     healthcheck:
       test: ["CMD-SHELL", "php -r '$$f=@fsockopen(\"127.0.0.1\",8099); exit($$f?0:1);'"]
       interval: 15s
@@ -110,9 +113,13 @@ services:
 networks:
   default:
     driver: bridge
+    internal: true
     ipam:
       config:
         - subnet: ${COMPOSE_SUBNET:-10.213.0.0/24}
+  egress:
+    driver: bridge
+    internal: false
 
 volumes:
   postgres_data:
