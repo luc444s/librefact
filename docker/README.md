@@ -9,18 +9,21 @@ Stack de cuatro servicios en un solo `docker-compose.yml`:
 
 ## Arranque
 
-En el primer despliegue, genera los secretos de plataforma antes de levantar el
-stack:
+```bash
+docker compose up -d --build
+```
+
+Los secretos internos de plataforma (`JWT`, worker token, pepper Nubefact y
+clave GRE) se generan una sola vez al primer arranque dentro del volumen
+`runtime_secrets`. `app`, `sunat-worker` y `greenter-adapter` comparten ese
+volumen; no necesitas declararlos en `app.env` ni en `.env`.
+
+También puedes pre-generarlos en el host si lo prefieres:
 
 ```bash
 python3 scripts/bootstrap-env.py
 npm run bootstrap:check
-docker compose up -d --build
 ```
-
-El bootstrap crea `.env` desde `.env.example` si no existe, genera únicamente
-los secretos faltantes y deja el archivo con permisos `0600`. Nunca
-sobrescribe secretos ya establecidos. La app no escribe secretos en runtime.
 
 La primera vez el contenedor `app`:
 
@@ -39,15 +42,16 @@ Usa el único ejemplo de producción, `.env.example` en la raíz del repo.
 Reemplaza los valores `change-me` que no genera el bootstrap, especialmente
 `POSTGRES_PASSWORD` y `SYSTUTOR_SEED_ADMIN_PASSWORD`.
 
-El bootstrap genera y mantiene estables:
+El bootstrap de runtime gestiona dentro del volumen `runtime_secrets`:
 
 - `SYSTUTOR_JWT_SECRET_KEY`
 - `NUBEFACT_TOKEN_PEPPER`
 - `LIBREFACT_GRE_SECRET_KEY`
 - `LIBREFACT_FISCAL_WORKER_TOKEN` (compartido entre `app` y `sunat-worker`)
 
-No cambies esos cuatro valores después de inicializar la plataforma sin un plan
-de rotación: invalidarías sesiones, hashes de tokens Nubefact o credenciales GRE
+Si defines alguno en `app.env`/`.env`, se respeta y se copia al volumen. Si no,
+se genera. No borres ni recrees el volumen `runtime_secrets` sin un plan de
+rotación: invalidarías sesiones, hashes de tokens Nubefact o credenciales GRE
 cifradas.
 
 Otras variables importantes:

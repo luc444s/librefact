@@ -35,12 +35,13 @@ COPY plugins /app/plugins
 COPY docker/app/init.py /app/docker/app/init.py
 COPY docker/app/seed.json /app/docker/app/seed.json
 COPY docker/app/entrypoint.sh /app/docker/app/entrypoint.sh
+COPY scripts/bootstrap-env.py /app/scripts/bootstrap-env.py
 COPY docker/app/nginx.conf /etc/nginx/conf.d/default.conf
 
 RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -e ./vendor/systutor-core httpx "psycopg[binary]" \
         "fastapi==0.165.0" "opentelemetry-api==1.45.3" \
-    && chmod +x /app/docker/app/entrypoint.sh \
+    && chmod +x /app/docker/app/entrypoint.sh /app/scripts/bootstrap-env.py \
     && mkdir -p /app/storage
 
 COPY --from=frontend /src/apps/web/dist /usr/share/nginx/html

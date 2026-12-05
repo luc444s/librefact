@@ -15,6 +15,20 @@ use Librefact\GreenterAdapter\Support\RequestContext;
 $projectRoot = dirname(__DIR__, 2);
 EnvFileLoader::load($projectRoot . '/.env');
 
+$runtimeSecrets = getenv('LIBREFACT_RUNTIME_SECRETS_FILE') ?: '/run/librefact/runtime.env';
+if (is_file($runtimeSecrets)) {
+    foreach (file($runtimeSecrets, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
+        $line = trim($line);
+        if ($line === '' || $line[0] === '#' || !str_contains($line, '=')) {
+            continue;
+        }
+        [$key, $value] = explode('=', $line, 2);
+        if ($key !== '' && getenv($key) === false) {
+            putenv($key . '=' . $value);
+        }
+    }
+}
+
 $tenantHeader = $_SERVER['HTTP_X_LIBREFACT_TENANT'] ?? null;
 RequestContext::setTenantId(is_string($tenantHeader) ? $tenantHeader : null);
 

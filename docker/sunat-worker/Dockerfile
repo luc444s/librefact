@@ -21,6 +21,9 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=build /src/target/release/sunat-worker /usr/local/bin/sunat-worker
+COPY docker/sunat-worker/entrypoint.sh /usr/local/bin/sunat-worker-entrypoint.sh
+
+RUN chmod +x /usr/local/bin/sunat-worker-entrypoint.sh
 
 ENV LIBREFACT_FISCAL_WORKER_HEALTH_BIND=0.0.0.0:9108
 
@@ -29,4 +32,4 @@ EXPOSE 9108
 HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=5 \
     CMD curl -fsS http://127.0.0.1:9108/ready || exit 1
 
-CMD ["/usr/local/bin/sunat-worker"]
+ENTRYPOINT ["/usr/local/bin/sunat-worker-entrypoint.sh"]

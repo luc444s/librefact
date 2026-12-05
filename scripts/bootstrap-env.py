@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import fcntl
 import os
 import re
 import secrets
@@ -137,44 +138,60 @@ def main() -> int:
         print(f"[bootstrap] OK: {env_path} contiene los secretos requeridos.")
         return 0
 
-    lines = _read_or_seed(env_path, example_path)
-    values = _parse_values(lines)
-    generated: list[str] = []
+    lock_path = env_path.parent / f".{env_path.name}.lock"
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    lock = lock_path.open("a+", encoding="utf-8")
+    try:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        lines = _read_or_seed(env_path, example_path)
+        values = _parse_values(lines)
+        generated: list[str] = []
 
-    for key, generator in SECRET_GENERATORS.items():
-        if not _is_placeholder(values.get(key)):
-            continue
-        lines = _set_value(lines, key, generator())
-        generated.append(key)
+        for key, generator in SECRET_GENERATORS.items():
+            environment_value = os.getenv(key)
+            if not _is_placeholder(environment_value):
+                value = environment_value.strip()
+            elif not _is_placeholder(values.get(key)):
+                continue
+            else:
+                value = generator()
+            lines = _set_value(lines, key, value)
+            generated.append(key)
 
-    if lines and lines[-1] != "":
-        lines.append("")
-    _write_private(env_path, "\n".join(lines))
+        if lines and lines[-1] != "":
+            lines.append("")
+        _write_private(env_path, "\n".join(lines))
 
-    if generated:
-        print(f"[bootstrap] secretos generados en {env_path}: {', '.join(generated)}")
-    else:
-        print(f"[bootstrap] sin cambios: {env_path} ya tiene los secretos requeridos.")
+        if generated:
+            print(f"[bootstrap] secretos asegurados en {env_path}: {', '.join(generated)}")
+        else:
+            print(f"[bootstrap] sin cambios: {env_path} ya tiene los secretos requeridos.")
 
-    remaining = _missing_secrets(_parse_values(lines))
-    if remaining:
-        print(
-            "[bootstrap] ERROR: no se pudieron generar: " + ", ".join(remaining),
-            file=sys.stderr,
-        )
-        return 1
+        final_values = _parse_values(lines)
+        remaining = _missing_secrets(final_values)
+        if remaining:
+            print(
+                "[bootstrap] ERROR: no se pudieron generar: " + ", ".join(remaining),
+                file=sys.stderr,
+            )
+            return 1
 
-    placeholders = [
-        key
-        for key in ("POSTGRES_PASSWORD", "SYSTUTOR_SEED_ADMIN_PASSWORD")
-        if _is_placeholder(_parse_values(lines).get(key))
-    ]
-    if placeholders:
-        print(
-            "[bootstrap] Revisa antes de producción: " + ", ".join(placeholders),
-            file=sys.stderr,
-        )
-    return 0
+        placeholders = [
+            key
+            for key in ("POSTGRES_PASSWORD", "SYSTUTOR_SEED_ADMIN_PASSWORD")
+            if key in final_values and _is_placeholder(final_values.get(key))
+        ]
+        if placeholders:
+            print(
+                "[bootstrap] Revisa antes de producción: " + ", ".join(placeholders),
+                file=sys.stderr,
+            )
+        return 0
+    finally:
+        try:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+        finally:
+            lock.close()
 
 
 if __name__ == "__main__":

@@ -3,6 +3,17 @@ set -euo pipefail
 
 export PYTHONPATH="/app:/app/vendor/systutor-core:/app/vendor/systutor-core/src${PYTHONPATH:+:$PYTHONPATH}"
 export SYSTUTOR_PLUGINS_DIR="${SYSTUTOR_PLUGINS_DIR:-/app/plugins}"
+export LIBREFACT_RUNTIME_SECRETS_FILE="${LIBREFACT_RUNTIME_SECRETS_FILE:-/run/librefact/runtime.env}"
+
+mkdir -p "$(dirname "$LIBREFACT_RUNTIME_SECRETS_FILE")"
+echo "[app] ensuring runtime secrets"
+python /app/scripts/bootstrap-env.py \
+    --env-file "$LIBREFACT_RUNTIME_SECRETS_FILE" \
+    --example /dev/null
+set -a
+# shellcheck disable=SC1090
+. "$LIBREFACT_RUNTIME_SECRETS_FILE"
+set +a
 
 cd /app/vendor/systutor-core
 
