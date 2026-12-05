@@ -62,7 +62,10 @@ Otras variables importantes:
 - `SYSTUTOR_ENABLED_PLUGINS`
 
 Los certificados, credenciales GRE y caché de tokens se comparten mediante el
-volumen `./secrets` montado en `/app/secrets`.
+host bind `./secrets` montado en `/app/secrets`. Puede empezar vacío: el
+certificado no es requisito de arranque y se sube después desde Configuración.
+El bind se conserva para que esos archivos sobrevivan a la recreación del
+contenedor.
 
 ## Comandos útiles
 

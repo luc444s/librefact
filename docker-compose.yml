@@ -42,8 +42,6 @@ services:
       SYSTUTOR_ENABLED_PLUGINS: ${SYSTUTOR_ENABLED_PLUGINS:-crm,configuracion,compras,ventas,stock,gre,fiscal_queue,fiscal_annulments,nubefact_compat}
       UVICORN_WORKERS: ${UVICORN_WORKERS:-1}
       LIBREFACT_ADAPTER_URL: http://greenter-adapter:8099
-      LIBREFACT_SUNAT_CERTIFICATE_PFX_PATH: /app/secrets/certs/sunat.p12
-      LIBREFACT_SUNAT_CERTIFICATE_PEM_PATH: /app/secrets/certs/sunat.pem
     ports:
       - "${APP_PORT:-8098}:80"
     volumes:
@@ -62,9 +60,6 @@ services:
     env_file:
       - path: .env
         required: false
-    environment:
-      LIBREFACT_SUNAT_CERTIFICATE_PFX_PATH: /app/secrets/certs/sunat.p12
-      LIBREFACT_SUNAT_CERTIFICATE_PEM_PATH: /app/secrets/certs/sunat.pem
     volumes:
       - runtime_secrets:/run/librefact:ro
       - ./secrets:/app/secrets
