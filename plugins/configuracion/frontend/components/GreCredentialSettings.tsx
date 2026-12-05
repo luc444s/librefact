@@ -21,8 +21,8 @@ const SUNAT_PORTAL_URL = "https://e-menu.sunat.gob.pe";
 const APP_NAME = "SYSTUTOR";
 
 const ENVIRONMENTS: Array<{ value: GreCredentialEnvironment; label: string }> = [
-  { value: "BETA", label: "Beta (sandbox Nubefact)" },
   { value: "PRODUCTION", label: "Producción SUNAT" },
+  { value: "BETA", label: "Beta (sandbox Nubefact)" },
 ];
 
 function verificationMessage(verification: GreCredentialVerification): string {
@@ -40,7 +40,7 @@ export function GreCredentialSettings() {
   const canManage = useAuthStore((state) =>
     (state.permissions ?? []).includes("configuracion.gre_credentials.manage"),
   );
-  const [environment, setEnvironment] = useState<GreCredentialEnvironment>("BETA");
+  const [environment, setEnvironment] = useState<GreCredentialEnvironment>("PRODUCTION");
   const [connectionOpen, setConnectionOpen] = useState(false);
   const [clientId, setClientId] = useState("");
   const [clientSecret, setClientSecret] = useState("");

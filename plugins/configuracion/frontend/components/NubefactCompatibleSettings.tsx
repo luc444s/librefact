@@ -19,7 +19,7 @@ import type { NubefactEnvironment } from "../types";
 export function NubefactCompatibleSettings() {
   const queryClient = useQueryClient();
   const [ruc, setRuc] = useState("");
-  const [environment, setEnvironment] = useState<NubefactEnvironment>("BETA");
+  const [environment, setEnvironment] = useState<NubefactEnvironment>("PRODUCTION");
   const [label, setLabel] = useState("");
   const [rateLimit, setRateLimit] = useState("60");
   const [newToken, setNewToken] = useState<string | null>(null);
@@ -213,8 +213,8 @@ export function NubefactCompatibleSettings() {
             <label className="space-y-1 text-sm">
               <span>Entorno</span>
               <Select value={environment} onChange={(value) => setEnvironment(value as NubefactEnvironment)} options={[
-                { value: "BETA", label: "Beta" },
                 { value: "PRODUCTION", label: "Producción" },
+                { value: "BETA", label: "Beta" },
               ]} />
             </label>
             <label className="space-y-1 text-sm">
