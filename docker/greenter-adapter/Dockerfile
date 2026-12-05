@@ -43,10 +43,13 @@ RUN apt-get update \
 WORKDIR /app/services/greenter-adapter
 
 COPY --from=vendor /src /app/services/greenter-adapter
+COPY docker/greenter-adapter/entrypoint.sh /usr/local/bin/greenter-entrypoint.sh
+RUN chmod +x /usr/local/bin/greenter-entrypoint.sh
 
 EXPOSE 8099
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=5 \
     CMD php -r '$f=@fsockopen("127.0.0.1",8099); exit($f?0:1);'
 
+ENTRYPOINT ["/usr/local/bin/greenter-entrypoint.sh"]
 CMD ["php", "-d", "display_errors=1", "-d", "error_reporting=E_ALL", "-S", "0.0.0.0:8099", "router.php"]

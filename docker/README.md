@@ -83,6 +83,11 @@ certificado no es requisito de arranque y se sube después desde Configuración.
 El bind se conserva para que esos archivos sobrevivan a la recreación del
 contenedor.
 
+Para que esos archivos no queden como `root` (y el adaptador local de dev pueda
+leerlos), configura `DOCKER_UID`/`DOCKER_GID` en `.env` con el UID/GID de tu
+usuario (`id -u` / `id -g`). El entrypoint de `greenter-adapter` ajusta el
+owner de `./secrets/gre` y `./secrets/sunat` al arrancar y periódicamente.
+
 ## Comandos útiles
 
 ```bash

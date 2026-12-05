@@ -69,6 +69,10 @@ services:
       LIBREFACT_GRE_ENVIRONMENT: ${LIBREFACT_GRE_ENVIRONMENT:?Define LIBREFACT_GRE_ENVIRONMENT en .env (BETA o PRODUCTION)}
       LIBREFACT_SUNAT_ENV: ${LIBREFACT_SUNAT_ENV:?Define LIBREFACT_SUNAT_ENV en .env (BETA o PRODUCTION)}
       LIBREFACT_ALLOW_PRODUCTION: ${LIBREFACT_ALLOW_PRODUCTION:-0}
+      # UID/GID del host para que los secretos creados en ./secrets no queden
+      # como root y el adaptador local (dev) pueda leerlos.
+      DOCKER_UID: ${DOCKER_UID:-1000}
+      DOCKER_GID: ${DOCKER_GID:-1000}
     volumes:
       - runtime_secrets:/run/librefact:ro
       - ./secrets:/app/secrets
