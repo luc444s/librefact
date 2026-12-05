@@ -9,6 +9,7 @@ import { Select } from "@systutor/shell/ui/select";
 import {
   configuracionKeys,
   createNubefactCredential,
+  deleteNubefactIntegration,
   getCertificate,
   getNubefactCredentials,
   revokeNubefactCredential,
@@ -64,6 +65,17 @@ export function NubefactCompatibleSettings() {
     onError: (cause: Error) => setError(cause.message),
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: deleteNubefactIntegration,
+    onSuccess: async () => {
+      setError(null);
+      setNewToken(null);
+      setPage(1);
+      await queryClient.invalidateQueries({ queryKey: ["configuracion", "nubefact-compatible"] });
+    },
+    onError: (cause: Error) => setError(cause.message),
+  });
+
   const state = credentialsQuery.data;
   const integration = state?.integration;
   const publicUrl = integration && typeof window !== "undefined"
@@ -89,6 +101,14 @@ export function NubefactCompatibleSettings() {
       label: label.trim() || null,
       rate_limit_per_minute: effectiveRate,
     });
+  }
+
+  function removeIntegration() {
+    if (!window.confirm("¿Eliminar esta integración y todos sus tokens? Esta acción no se puede deshacer.")) {
+      return;
+    }
+    setError(null);
+    deleteMutation.mutate();
   }
 
   async function copy(name: string, value: string) {
@@ -145,6 +165,16 @@ export function NubefactCompatibleSettings() {
                 </div>
               </div>
             ) : null}
+            <div className="flex justify-end border-t border-border pt-4">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={deleteMutation.isPending}
+                onClick={removeIntegration}
+              >
+                {deleteMutation.isPending ? "Eliminando…" : "Eliminar integración"}
+              </Button>
+            </div>
           </div>
         ) : (
           <div className="grid gap-4 sm:grid-cols-3">

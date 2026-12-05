@@ -47,6 +47,10 @@ export async function revokeNubefactCredential(tokenId: string): Promise<void> {
   await apiRequest(`${NUBEFACT_COMPAT_BASE}/${tokenId}`, { method: "DELETE" });
 }
 
+export async function deleteNubefactIntegration(): Promise<void> {
+  await apiRequest(NUBEFACT_COMPAT_BASE, { method: "DELETE" });
+}
+
 export async function createDocumentSeries(payload: DocumentSeriesCreatePayload): Promise<DocumentSeries> {
   return apiRequest(`${CONFIGURACION_BASE}/billing/document-series`, {
     method: "POST",

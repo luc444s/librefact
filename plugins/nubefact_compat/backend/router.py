@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 from systutor.api.deps import get_db_session
 from systutor.kernel.auth.dependencies import get_current_tenant_context, require_permission
@@ -136,6 +136,27 @@ def create_credential(payload: CredentialCreate, db: Session = Depends(get_db_se
     db.add(NubefactAudit(integration_id=integration.id, token_id=token.id, action="TOKEN_CREATED", outcome="OK"))
     db.commit()
     return {"integration_uuid": integration.id, "token": plaintext, "token_id": token.id}
+
+
+@admin_router.delete("", status_code=204, dependencies=[Depends(require_permission("nubefact_compat.credentials.manage"))])
+def delete_integration(db: Session = Depends(get_db_session), tenant=Depends(get_current_tenant_context)):
+    integration = db.scalar(
+        select(NubefactIntegration).where(
+            NubefactIntegration.tenant_id == tenant.current_tenant_id
+        )
+    )
+    if integration is None:
+        return None
+
+    token_ids = select(NubefactToken.id).where(
+        NubefactToken.integration_id == integration.id
+    )
+    db.execute(delete(NubefactAudit).where(NubefactAudit.integration_id == integration.id))
+    db.execute(delete(NubefactRateWindow).where(NubefactRateWindow.integration_id == integration.id))
+    db.execute(delete(NubefactToken).where(NubefactToken.id.in_(token_ids)))
+    db.delete(integration)
+    db.commit()
+    return None
 
 
 @admin_router.delete("/{token_id}", dependencies=[Depends(require_permission("nubefact_compat.credentials.manage"))])

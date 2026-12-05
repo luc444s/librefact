@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
 from plugins.nubefact_compat.backend import router
-from plugins.nubefact_compat.backend.models import NubefactRateWindow, NubefactToken
+from plugins.nubefact_compat.backend.models import NubefactAudit, NubefactIntegration, NubefactRateWindow, NubefactToken
 from plugins.nubefact_compat.backend.services import auth, orchestrator
 from plugins.nubefact_compat.backend.services.contract import normalize
 from plugins.nubefact_compat.tests.test_compatibility_behaviour import GRE, INVOICE
@@ -43,6 +43,30 @@ def test_database_rate_limit_boundary_and_independent_tenant_windows(pg_factory,
         db.commit()
         counts = {row.integration_id: row.request_count for row in db.scalars(select(NubefactRateWindow))}
         assert counts == {first.id: 2, second.id: 1}
+
+
+def test_delete_integration_removes_only_current_tenant_data(pg_factory, integrations, monkeypatch):
+    monkeypatch.setenv("NUBEFACT_TOKEN_PEPPER", "delete-pepper")
+    first, second = integrations
+    with pg_factory() as db:
+        current = db.merge(first)
+        other = db.merge(second)
+        token, _ = auth.issue(db, current, label="delete-me")
+        other_token, _ = auth.issue(db, other, label="keep-me")
+        db.add(NubefactRateWindow(integration_id=current.id, window_start=datetime.now(UTC).replace(second=0, microsecond=0), request_count=1))
+        db.add(NubefactAudit(integration_id=current.id, token_id=token.id, action="TEST", outcome="OK"))
+        db.commit()
+
+        tenant = SimpleNamespace(current_tenant_id=current.tenant_id)
+        assert router.delete_integration(db=db, tenant=tenant) is None
+        assert db.get(NubefactIntegration, current.id) is None
+        assert db.get(NubefactToken, token.id) is None
+        assert db.scalar(select(func.count()).select_from(NubefactRateWindow).where(NubefactRateWindow.integration_id == current.id)) == 0
+        assert db.scalar(select(func.count()).select_from(NubefactAudit).where(NubefactAudit.integration_id == current.id)) == 0
+        assert db.get(NubefactIntegration, other.id) is not None
+        assert db.get(NubefactToken, other_token.id) is not None
+
+        assert router.delete_integration(db=db, tenant=tenant) is None
 
 
 def test_fiscal_identity_is_tenant_and_environment_scoped():
