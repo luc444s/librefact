@@ -319,7 +319,8 @@ def emit_order(db: Session, *, tenant_id: str, order_id: str) -> FiscalEmission:
         raise ValueError("Pedido no encontrado")
     _validate_can_emit(db, order=order)
 
-    payload = sales_mapper.map_order_to_adapter_payload(db, order=order)
+    environment = configured_environment(db, tenant_id)
+    payload = {**sales_mapper.map_order_to_adapter_payload(db, order=order), "environment": environment}
 
     emission = FiscalEmission(
         tenant_id=tenant_id,
@@ -328,7 +329,7 @@ def emit_order(db: Session, *, tenant_id: str, order_id: str) -> FiscalEmission:
         document_series=order.document_series or "",
         document_number=order.document_number or 0,
         status="SENDING",
-        environment=configured_environment(),
+        environment=environment,
         attempt_count=1,
         last_attempt_at=datetime.now(UTC),
         request_payload=json.dumps(payload),

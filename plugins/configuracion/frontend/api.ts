@@ -10,6 +10,7 @@ import type {
   GreCredentialMetadata,
   GreCredentialVerification,
   GreCredentialWritePayload,
+  FiscalEnvironment,
   NubefactCredentialCreate,
   NubefactCredentialCreated,
   NubefactCredentialState,
@@ -21,10 +22,25 @@ const NUBEFACT_COMPAT_BASE = "/api/v1/plugins/nubefact_compat/credentials";
 export const configuracionKeys = {
   documentSeries: ["configuracion", "document-series"] as const,
   certificate: ["configuracion", "certificate"] as const,
+  fiscalEnvironment: ["configuracion", "fiscal-environment"] as const,
   greCredentials: (environment: GreCredentialEnvironment) =>
     ["configuracion", "gre-credentials", environment] as const,
   nubefactCredentials: (page: number) => ["configuracion", "nubefact-compatible", page] as const,
 };
+
+export async function getFiscalEnvironment(): Promise<FiscalEnvironment> {
+  return apiRequest(`${CONFIGURACION_BASE}/billing/fiscal-environment`);
+}
+
+export async function saveFiscalEnvironment(
+  environment: "BETA" | "PRODUCTION",
+  confirmProduction: boolean,
+): Promise<FiscalEnvironment> {
+  return apiRequest(`${CONFIGURACION_BASE}/billing/fiscal-environment`, {
+    method: "PUT",
+    body: JSON.stringify({ environment, confirm_production: confirmProduction }),
+  });
+}
 
 export async function listDocumentSeries(): Promise<DocumentSeries[]> {
   return apiRequest(`${CONFIGURACION_BASE}/billing/document-series`);

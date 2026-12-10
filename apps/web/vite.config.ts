@@ -23,6 +23,15 @@ function resolveLanHost() {
 
 const devPort = Number(process.env.VITE_DEV_PORT ?? "5173");
 const hmrHost = process.env.VITE_HMR_HOST ?? resolveLanHost();
+// Destino del proxy /api. Por defecto 8010 (dev local); se puede apuntar a
+// otro puerto/host con VITE_API_PROXY_TARGET.
+const apiProxyTarget =
+  process.env.VITE_API_PROXY_TARGET ?? "http://127.0.0.1:8010";
+// HMR detras de un proxy HTTPS (p. ej. tailscale serve): wss + puerto externo.
+const hmrProtocol = process.env.VITE_HMR_PROTOCOL;
+const hmrClientPort = process.env.VITE_HMR_CLIENT_PORT
+  ? Number(process.env.VITE_HMR_CLIENT_PORT)
+  : devPort;
 
 // Plugins y packages importan bare deps (react, leaflet, etc.) que viven
 // en apps/web/node_modules. En dev, optimizeDeps los resuelve desde el
@@ -80,7 +89,8 @@ export default defineConfig({
     hmr: hmrHost
       ? {
           host: hmrHost,
-          clientPort: devPort,
+          clientPort: hmrClientPort,
+          ...(hmrProtocol ? { protocol: hmrProtocol } : {}),
         }
       : undefined,
     fs: {
@@ -88,7 +98,7 @@ export default defineConfig({
     },
     proxy: {
       "/api": {
-        target: "http://127.0.0.1:8000",
+        target: apiProxyTarget,
         changeOrigin: true,
       },
     },
@@ -99,7 +109,7 @@ export default defineConfig({
     strictPort: true,
     proxy: {
       "/api": {
-        target: "http://127.0.0.1:8000",
+        target: apiProxyTarget,
         changeOrigin: true,
       },
     },

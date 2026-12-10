@@ -13,6 +13,8 @@ CONFIGURACION_PERMISSIONS = [
     "configuracion.certificate.manage",
     "configuracion.gre_credentials.read",
     "configuracion.gre_credentials.manage",
+    "configuracion.fiscal_environment.read",
+    "configuracion.fiscal_environment.manage",
 ]
 
 

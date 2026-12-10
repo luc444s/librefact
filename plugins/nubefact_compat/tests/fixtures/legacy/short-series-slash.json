@@ -1,0 +1,16 @@
+{
+  "operacion": "generar_comprobante",
+  "tipo_de_comprobante": 2,
+  "serie": "n",
+  "numero": "7702",
+  "fecha_de_emision": "09/12/2026",
+  "cliente_tipo_de_documento": "",
+  "cliente_numero_de_documento": "00000000",
+  "cliente_denominacion": "PUBLICO GENERAL",
+  "enviar_automaticamente_a_la_sunat": null,
+  "total": "2,00",
+  "items": [null, {"descripcion": "ITEM SLASH", "cantidad": "2", "valor_unitario": "1,00", "total": "2,00"}],
+  "sunat_transaction": 1,
+  "guias": [{"serie": "T001"}],
+  "venta_al_credito": false
+}

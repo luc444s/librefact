@@ -40,7 +40,7 @@ def _normalize(key: str, value):
     return value
 
 
-def normalize(payload: dict) -> dict:
+def _strict_normalize(payload: dict) -> dict:
     if not isinstance(payload, dict):
         raise ContractError("El cuerpo JSON debe ser un objeto")
     data = {key: _normalize(key, value) for key, value in payload.items()}
@@ -105,6 +105,39 @@ def normalize(payload: dict) -> dict:
         if indicator == "03" and not data.get("pagador_servicio_documento_numero_identidad"):
             raise ContractError("El indicador 03 requiere pagador tercero")
     return data
+
+
+def normalize(payload: dict, profile: str = "strict") -> dict:
+    """Normalize one request, retaining the historical strict path verbatim."""
+    if profile == "strict":
+        return _strict_normalize(payload)
+    if profile != "legacy_permissive":
+        raise ContractError("perfil de compatibilidad no soportado")
+    if not isinstance(payload, dict):
+        raise ContractError("El cuerpo JSON debe ser un objeto")
+    from .legacy import normalize_payload
+
+    data = normalize_payload(
+        payload,
+        boolean_fields=BOOLEAN_FIELDS | {"dry_run"},
+        numeric_fields=NUMERIC_FIELDS,
+        date_fields=DATE_FIELDS,
+        error_type=ContractError,
+    )
+    external_series = str(data.get("serie") or "")
+    if not external_series.strip():
+        raise ContractError("serie es obligatoria")
+    try:
+        kind = int(data.get("tipo_de_comprobante"))
+    except (TypeError, ValueError) as exc:
+        raise ContractError("tipo_de_comprobante y numero son obligatorios") from exc
+    placeholder = "TTT1" if kind == 7 else "VVV1" if kind == 8 else "F001"
+    data["serie"] = placeholder
+    normalized = _strict_normalize(data)
+    normalized["serie"] = external_series
+    normalized["_external_series"] = external_series
+    normalized["_external_number"] = normalized["numero"]
+    return normalized
 
 
 def canonical(data: dict) -> str:

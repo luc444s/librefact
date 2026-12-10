@@ -4,7 +4,6 @@ import { useMutation, useQuery, useQueryClient } from "../../../../apps/web/src/
 import { Alert } from "@systutor/shell/ui/alert";
 import { Button } from "@systutor/shell/ui/button";
 import { Input } from "@systutor/shell/ui/input";
-import { Select } from "@systutor/shell/ui/select";
 
 import {
   configuracionKeys,
@@ -12,6 +11,7 @@ import {
   deleteNubefactIntegration,
   getCertificate,
   getNubefactCredentials,
+  getFiscalEnvironment,
   revokeNubefactCredential,
 } from "../api";
 import type { NubefactEnvironment } from "../types";
@@ -19,7 +19,8 @@ import type { NubefactEnvironment } from "../types";
 export function NubefactCompatibleSettings() {
   const queryClient = useQueryClient();
   const [ruc, setRuc] = useState("");
-  const [environment, setEnvironment] = useState<NubefactEnvironment>("PRODUCTION");
+  const fiscalQuery = useQuery({ queryKey: configuracionKeys.fiscalEnvironment, queryFn: getFiscalEnvironment });
+  const environment: NubefactEnvironment = fiscalQuery.data?.environment ?? "BETA";
   const [label, setLabel] = useState("");
   const [rateLimit, setRateLimit] = useState("60");
   const [newToken, setNewToken] = useState<string | null>(null);
@@ -210,13 +211,7 @@ export function NubefactCompatibleSettings() {
                 </>
               )}
             </label>
-            <label className="space-y-1 text-sm">
-              <span>Entorno</span>
-              <Select value={environment} onChange={(value) => setEnvironment(value as NubefactEnvironment)} options={[
-                { value: "PRODUCTION", label: "Producción" },
-                { value: "BETA", label: "Beta" },
-              ]} />
-            </label>
+            <div className="space-y-1 text-sm"><span>Entorno fiscal</span><p className="rounded border border-border p-2 font-medium">{environment}</p></div>
             <label className="space-y-1 text-sm">
               <span>Límite por minuto</span>
               <Input value={rateLimit} onChange={(event) => setRateLimit(event.target.value)} inputMode="numeric" />

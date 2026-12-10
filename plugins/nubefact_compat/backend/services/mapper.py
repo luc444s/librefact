@@ -6,7 +6,7 @@ from datetime import datetime
 from .contract import ContractError
 
 DOC_TYPES = {1: "invoice", 2: "boleta", 3: "credit_note", 4: "debit_note"}
-CUSTOMER_TYPES = {1: "1", 6: "6"}
+CUSTOMER_TYPES = {0: "0", 1: "1", 6: "6"}
 TAX_CODES = {1: "10", 2: "20", 3: "30", 4: "40", 5: "11", 6: "12", 7: "13", 8: "14", 9: "15", 10: "16", 11: "17", 12: "21", 13: "31", 14: "32", 15: "33", 16: "34", 17: "35", 18: "36", 19: "37", 20: "00"}
 GRE_INDICATORS = {
     "01": "SUNAT_Envio_IndicadorPagadorFlete_Remitente",

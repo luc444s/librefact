@@ -9,7 +9,6 @@ use Greenter\Ws\Services\ConsultCdrService;
 use Greenter\Ws\Services\SoapClient;
 use Greenter\Ws\Services\SunatEndpoints;
 use Greenter\Ws\Services\WsdlProvider;
-use Librefact\GreenterAdapter\Support\SunatEnvironment;
 
 /**
  * Read-only SUNAT document status consultation.
@@ -36,7 +35,7 @@ final class SunatDocumentConsultant
         int $number,
         SunatSubmissionCredentials $credentials
     ): SunatDocumentStatusResult {
-        if ($this->service === null && $this->isBeta()) {
+        if ($this->service === null && $this->isBeta($credentials)) {
             // SUNAT publishes billConsultService only for production. Do not
             // invent a beta capability or turn the HTTP 404 into a rejection.
             return SunatDocumentStatusResult::unavailable(
@@ -59,9 +58,9 @@ final class SunatDocumentConsultant
         return SunatDocumentStatusResult::fromStatusCdrResult($result);
     }
 
-    private function isBeta(): bool
+    private function isBeta(SunatSubmissionCredentials $credentials): bool
     {
-        return SunatEnvironment::required() === 'beta';
+        return stripos($credentials->endpoint(), 'beta') !== false;
     }
 
     private function service(SunatSubmissionCredentials $credentials): object
@@ -72,20 +71,21 @@ final class SunatDocumentConsultant
 
         $client = new SoapClient(WsdlProvider::getConsultPath());
         $client->setCredentials($credentials->soapUser(), $credentials->solPassword());
-        $client->setService($this->consultEndpoint());
+        $client->setService($this->consultEndpoint($credentials));
 
         return (new ConsultCdrService())->setClient($client);
     }
 
-    private function consultEndpoint(): string
+    private function consultEndpoint(SunatSubmissionCredentials $credentials): string
     {
         $configured = getenv('LIBREFACT_SUNAT_CONSULT_ENDPOINT');
         if (is_string($configured) && $configured !== '') {
+            if ($this->isBeta($credentials) !== (stripos($configured, 'beta') !== false)) {
+                throw new \RuntimeException('El endpoint de consulta no coincide con el environment del payload.');
+            }
             return $configured;
         }
 
-        $environment = SunatEnvironment::required();
-
-        return $environment === 'beta' ? self::BETA_CONSULT_ENDPOINT : SunatEndpoints::FE_CONSULTA_CDR;
+        return $this->isBeta($credentials) ? self::BETA_CONSULT_ENDPOINT : SunatEndpoints::FE_CONSULTA_CDR;
     }
 }

@@ -58,7 +58,7 @@ def _wait(url: str, process: subprocess.Popen, seconds: int = 30) -> None:
     raise RuntimeError("Tiempo agotado esperando servicio HTTP")
 
 
-def _provision(env: dict) -> tuple[str, str]:
+def _provision(env: dict, profile: str) -> tuple[str, str]:
     result = subprocess.run([os.path.join(ROOT, "scripts/systutor-plugins-migrate.sh")], cwd=ROOT, env=env,
                             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, timeout=120)
     if result.returncode:
@@ -82,8 +82,8 @@ def _provision(env: dict) -> tuple[str, str]:
             cursor.execute("DELETE FROM nubefact_rate_windows WHERE integration_id IN (SELECT id FROM nubefact_integrations WHERE tenant_id=%s)", (tenant_id,))
             cursor.execute("DELETE FROM nubefact_tokens WHERE integration_id IN (SELECT id FROM nubefact_integrations WHERE tenant_id=%s)", (tenant_id,))
             cursor.execute("DELETE FROM nubefact_integrations WHERE tenant_id=%s", (tenant_id,))
-            cursor.execute("INSERT INTO nubefact_integrations(id,tenant_id,issuer_ruc,environment,enabled,rate_limit_per_minute) VALUES(%s,%s,%s,'BETA',TRUE,60)",
-                           (integration, tenant_id, env["LIBREFACT_SUNAT_RUC"]))
+            cursor.execute("INSERT INTO nubefact_integrations(id,tenant_id,issuer_ruc,environment,enabled,rate_limit_per_minute,compat_mode) VALUES(%s,%s,%s,'BETA',TRUE,60,%s)",
+                           (integration, tenant_id, env["LIBREFACT_SUNAT_RUC"], profile))
             cursor.execute("INSERT INTO nubefact_tokens(id,integration_id,selector,token_hash,label) VALUES(%s,%s,%s,%s,'e2e')",
                            (token_id, integration, selector, token_hash))
     return integration, token
@@ -96,7 +96,7 @@ def _required(name: str) -> str:
     return value
 
 
-def _payload() -> dict:
+def _payload(profile: str = "strict") -> dict:
     configured = os.environ.get("NUBEFACT_E2E_PAYLOAD", "").strip()
     if configured:
         value = json.loads(configured)
@@ -104,7 +104,7 @@ def _payload() -> dict:
             raise RuntimeError("NUBEFACT_E2E_PAYLOAD debe ser un objeto JSON")
         return value
     number = int(os.environ.get("NUBEFACT_E2E_NUMBER") or str(int(time.time()) % 8_000_000 + 1_000_000))
-    return {
+    payload = {
         "operacion": "generar_comprobante",
         "tipo_de_comprobante": 1,
         "serie": os.environ.get("NUBEFACT_E2E_SERIES", "F001"),
@@ -130,6 +130,14 @@ def _payload() -> dict:
             "igv": 0.18, "total": 1.18,
         }],
     }
+    if profile == "legacy_permissive":
+        payload.update({
+            "serie": os.environ.get("NUBEFACT_E2E_LEGACY_SERIES", "legacy-beta-series"),
+            "fecha_de_emision": date.today().isoformat(),
+            "enviar_automaticamente_a_la_sunat": "S",
+            "enviar_automaticamente_al_cliente": "",
+        })
+    return payload
 
 
 def _valid_cdr(value: object) -> bool:
@@ -148,6 +156,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--environment", choices=("BETA", "PRODUCTION"), required=True)
     parser.add_argument("--require-accepted", action="store_true")
+    parser.add_argument("--profile", choices=("strict", "legacy_permissive"), default="strict")
     args = parser.parse_args()
     if args.environment != os.environ.get("NUBEFACT_E2E_ENVIRONMENT", "BETA"):
         raise RuntimeError("El ambiente solicitado no coincide con NUBEFACT_E2E_ENVIRONMENT")
@@ -169,7 +178,7 @@ def main() -> int:
                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             processes.append(adapter)
             _wait(f"http://127.0.0.1:{adapter_port}/documents/emit", adapter)
-            integration, token = _provision(env)
+            integration, token = _provision(env, args.profile)
             pythonpath = f"{ROOT}:{os.path.join(ROOT, 'vendor/systutor-core/src')}"
             env["PYTHONPATH"] = f"{pythonpath}:{env.get('PYTHONPATH', '')}"
             api = subprocess.Popen([os.path.join(ROOT, ".venv/bin/python"), "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(api_port)],
@@ -177,7 +186,7 @@ def main() -> int:
             processes.append(api)
             base_url = f"http://127.0.0.1:{api_port}"
             _wait(f"{base_url}/docs", api)
-        response = httpx.post(f"{base_url}/api/v1/{integration}", headers={"Authorization": f'Token token="{token}"'}, json=_payload(), timeout=120)
+        response = httpx.post(f"{base_url}/api/v1/{integration}", headers={"Authorization": f'Token token="{token}"'}, json=_payload(args.profile), timeout=120)
     finally:
         for process in reversed(processes):
             process.terminate()

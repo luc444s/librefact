@@ -155,9 +155,9 @@ def test_transportista31_production_remains_blocked(db, certificate):
         document_type="31",
         series="V001",
     )
-    from plugins.gre.backend.errors import GreNotReady
+    from plugins.gre.backend.errors import GreConflict
 
-    with pytest.raises(GreNotReady) as error:
+    with pytest.raises(GreConflict) as error:
         documents.create_document(
             db,
             tenant_id=certificate["tenant_id"],
@@ -166,4 +166,4 @@ def test_transportista31_production_remains_blocked(db, certificate):
             emit=True,
             preflight_client=ReadyClient(),
         )
-    assert error.value.code == "GRE_PRODUCTION_NOT_READY"
+    assert error.value.code == "ENVIRONMENT_MISMATCH"

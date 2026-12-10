@@ -1,0 +1,16 @@
+{
+  "operacion": "generar_comprobante",
+  "tipo_de_comprobante": 2,
+  "serie": "B001",
+  "numero": 7704,
+  "fecha_de_emision": "2026-12-09",
+  "cliente_tipo_de_documento": 0,
+  "cliente_numero_de_documento": "00000000",
+  "cliente_denominacion": "PUBLICO GENERAL",
+  "enviar_automaticamente_a_la_sunat": "0",
+  "total": "3,00",
+  "items": [{"descripcion": "ITEM CANONICAL", "cantidad": "3", "valor_unitario": "1", "total": "3"}],
+  "sunat_transaction": 1,
+  "guias": [],
+  "venta_al_credito": null
+}

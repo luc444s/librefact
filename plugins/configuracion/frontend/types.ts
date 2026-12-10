@@ -53,6 +53,16 @@ export type CertificateImportPayload = {
 
 export type GreCredentialEnvironment = "BETA" | "PRODUCTION";
 
+export type FiscalEnvironment = {
+  environment: GreCredentialEnvironment;
+  endpoint: string;
+  production_allowed: boolean;
+  production_confirmed_at: string | null;
+  certificate_configured: boolean;
+  gre_credentials_configured: boolean;
+  updated_at: string;
+};
+
 export type GreCredentialMetadata = {
   environment: string;
   ruc: string;

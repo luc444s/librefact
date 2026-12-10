@@ -1,4 +1,5 @@
 {
+  "environment": "BETA",
   "tax_authority": {
     "country": "PE",
     "code": "SUNAT",

@@ -15,7 +15,8 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from plugins.nubefact_compat.backend.services import mapper
-from plugins.nubefact_compat.backend.services.contract import ContractError, canonical
+from plugins.nubefact_compat.backend.models import NubefactExternalIdentity
+from plugins.nubefact_compat.backend.services.contract import ContractError, canonical, digest
 from plugins.nubefact_compat.backend.services.note_bridge import (
     consult_note,
     create_note_from_nubefact,
@@ -56,8 +57,8 @@ def _identity(integration, data: dict, *, kind: str) -> str:
             str(integration.environment),
             kind,
             str(data.get("tipo_de_comprobante")),
-            str(data.get("serie")),
-            str(data.get("numero")),
+            str(data.get("_external_series", data.get("serie"))),
+            str(data.get("_external_number", data.get("numero"))),
         )
     )
 
@@ -89,7 +90,10 @@ def _ensure_persisted_emission(db: Session, integration, data: dict, emission):
 
     order = create_order_from_nubefact(db, integration, data)
     if not payload:
-        payload = json.dumps(sales_mapper.map_order_to_adapter_payload(db, order=order))
+        payload = json.dumps({
+            **sales_mapper.map_order_to_adapter_payload(db, order=order),
+            "environment": str(integration.environment).upper(),
+        })
     failed = FiscalEmission(
         tenant_id=integration.tenant_id,
         order_id=order.id,
@@ -324,7 +328,7 @@ def _consult_annulment(db: Session, integration, data: dict) -> dict:
     return _annulment_response(data, item)
 
 
-def execute(db: Session, integration, data: dict) -> dict:
+def _execute_core(db: Session, integration, data: dict) -> dict:
     operation = data["operacion"]
     if operation == "generar_comprobante":
         if data["tipo_de_comprobante"] in (1, 2):
@@ -344,6 +348,145 @@ def execute(db: Session, integration, data: dict) -> dict:
     if operation == "consultar_guia":
         return _consult_gre(db, integration, data)
     raise ContractError("operacion no soportada")
+
+
+def _legacy_hash(data: dict) -> str:
+    comparable = {
+        key: value for key, value in data.items()
+        if not key.startswith("_") and key != "dry_run"
+    }
+    comparable["serie"] = data.get("_external_series", data.get("serie"))
+    comparable["numero"] = data.get("_external_number", data.get("numero"))
+    return digest(comparable)
+
+
+def _external_identity(db: Session, integration, data: dict):
+    return db.scalar(
+        select(NubefactExternalIdentity).where(
+            NubefactExternalIdentity.integration_id == integration.id,
+            NubefactExternalIdentity.environment == str(integration.environment).upper(),
+            NubefactExternalIdentity.document_type == str(data["tipo_de_comprobante"]),
+            NubefactExternalIdentity.external_series == data["_external_series"],
+            NubefactExternalIdentity.external_number == int(data["_external_number"]),
+        )
+    )
+
+
+def _canonical_identity_taken(db: Session, integration, data: dict) -> bool:
+    kind = data["tipo_de_comprobante"]
+    if kind in (1, 2):
+        return find_emission_by_identity(db, integration, data) is not None
+    if kind in (3, 4):
+        from plugins.nubefact_compat.backend.services.note_bridge import find_note_by_identity
+        return find_note_by_identity(db, integration, data) is not None
+    if kind in (7, 8):
+        return _find_gre_document(db, integration, data) is not None
+    return False
+
+
+def _allocate_number_if_taken(db: Session, integration, data: dict) -> None:
+    """Avoid collisions when two external series share one canonical default."""
+    if not _canonical_identity_taken(db, integration, data):
+        return
+    from plugins.nubefact_compat.backend.services.series import document_type
+    from plugins.configuracion.backend.models import ConfigDocumentSeries
+
+    dtype = document_type(data["tipo_de_comprobante"])
+    if dtype in ("09", "31"):
+        from plugins.gre.backend.models import GreSeries
+        row = db.scalar(select(GreSeries).where(
+            GreSeries.tenant_id == integration.tenant_id,
+            GreSeries.issuer_ruc == integration.issuer_ruc,
+            GreSeries.environment == str(integration.environment).upper(),
+            GreSeries.document_type == dtype,
+            GreSeries.series == data["serie"],
+        ).with_for_update())
+    else:
+        row = db.scalar(select(ConfigDocumentSeries).where(
+            ConfigDocumentSeries.tenant_id == integration.tenant_id,
+            ConfigDocumentSeries.document_type == dtype,
+            ConfigDocumentSeries.series == data["serie"],
+        ).with_for_update())
+    if row is None:
+        raise CompatibilityConflict("La serie canónica resuelta dejó de estar configurada")
+    candidate = max(int(row.next_number or 1), 1)
+    data["numero"] = candidate
+    while _canonical_identity_taken(db, integration, data):
+        candidate += 1
+        data["numero"] = candidate
+
+
+def _dry_run(db: Session, integration, data: dict) -> dict:
+    kind = data["tipo_de_comprobante"]
+    if data["operacion"] in ("generar_comprobante", "generar_guia"):
+        if kind in (1, 2, 3, 4):
+            mapper.to_adapter(data, integration.issuer_ruc)
+        elif kind in (7, 8):
+            mapper.to_gre(data, integration.issuer_ruc, integration.environment)
+    response = response_base(data)
+    response.update({"dry_run": True, "sunat_description": "Validación dry-run completada; no se emitió el documento"})
+    return response
+
+
+def _execute_legacy_locked(db: Session, integration, data: dict) -> dict:
+    identity = _external_identity(db, integration, data)
+    generating = data["operacion"] in ("generar_comprobante", "generar_guia")
+    request_hash = _legacy_hash(data)
+    if identity is not None:
+        data["serie"] = identity.canonical_series
+        data["numero"] = identity.canonical_number
+        if generating:
+            if identity.payload_hash != request_hash:
+                raise CompatibilityConflict("La identidad externa ya existe con otro contenido")
+            try:
+                stored = json.loads(identity.response_json)
+            except (TypeError, ValueError):
+                stored = None
+            if isinstance(stored, dict) and stored:
+                return stored
+    if data.get("dry_run"):
+        return _dry_run(db, integration, data)
+    if generating and identity is None:
+        _allocate_number_if_taken(db, integration, data)
+    result = _execute_core(db, integration, data)
+    if generating and identity is None:
+        db.add(NubefactExternalIdentity(
+            integration_id=integration.id,
+            environment=str(integration.environment).upper(),
+            document_type=str(data["tipo_de_comprobante"]),
+            external_series=data["_external_series"],
+            external_number=int(data["_external_number"]),
+            canonical_series=data["serie"],
+            canonical_number=int(data["numero"]),
+            payload_hash=request_hash,
+            response_json=json.dumps(result, ensure_ascii=False),
+        ))
+    return result
+
+
+def _execute_legacy(db: Session, integration, data: dict) -> dict:
+    from plugins.nubefact_compat.backend.services import series
+
+    try:
+        data["serie"] = series.resolve(
+            db, integration, kind=data["tipo_de_comprobante"],
+            external_series=data["_external_series"],
+        )
+    except series.SeriesConfigurationError as exc:
+        raise CompatibilityConflict(str(exc)) from exc
+    external_lock = _identity(integration, data, kind="LEGACY")
+    canonical_lock = ":".join((
+        str(integration.tenant_id), str(integration.environment), "CANONICAL",
+        str(data["tipo_de_comprobante"]), str(data["serie"]), str(data["_external_number"]),
+    ))
+    with _identity_lock(db, external_lock), _identity_lock(db, canonical_lock):
+        return _execute_legacy_locked(db, integration, data)
+
+
+def execute(db: Session, integration, data: dict) -> dict:
+    if getattr(integration, "compat_mode", "strict") == "legacy_permissive":
+        return _execute_legacy(db, integration, data)
+    return _execute_core(db, integration, data)
 
 
 # Kept as a module attribute for callers that used the former private helper.

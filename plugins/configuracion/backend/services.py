@@ -22,6 +22,9 @@ DEFAULT_FISCAL_SERIES = (
 
 def provision_tenant_defaults(*, db: Session, tenant_id: str, created_by: str) -> None:
     """Create the non-secret fiscal structure required by a new tenant."""
+    from plugins.configuracion.backend.fiscal_environment import resolve_fiscal_environment
+
+    resolve_fiscal_environment(db, tenant_id)
     existing = {
         (item.document_type, item.series)
         for item in db.scalars(

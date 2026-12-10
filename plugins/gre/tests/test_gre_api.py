@@ -54,22 +54,19 @@ def test_routes_expose_the_documented_surface_with_permissions():
     assert by_path[("/gre/config", ("GET",))] == {"gre.series.read"}
 
 
-def test_config_environment_comes_from_deployment_env(monkeypatch):
+def test_legacy_env_does_not_select_environment(monkeypatch):
     monkeypatch.setenv("LIBREFACT_GRE_ENVIRONMENT", "production")
-    assert configured_environment() == "PRODUCTION"
+    assert configured_environment() == "BETA"
 
 
-def test_config_environment_rejects_unknown_values(monkeypatch):
+def test_unknown_legacy_environment_is_ignored(monkeypatch):
     monkeypatch.setenv("LIBREFACT_GRE_ENVIRONMENT", "invented")
-    with pytest.raises(ValueError):
-        configured_environment()
+    assert configured_environment() == "BETA"
 
 
-def test_config_environment_requires_a_value(monkeypatch, tmp_path):
+def test_config_environment_has_safe_setup_default(monkeypatch, tmp_path):
     monkeypatch.delenv("LIBREFACT_GRE_ENVIRONMENT", raising=False)
-    monkeypatch.setattr("plugins.gre.backend.config.REPO_ENV_FILE", tmp_path / "missing.env")
-    with pytest.raises(ValueError):
-        configured_environment()
+    assert configured_environment() == "BETA"
 
 
 def test_request_never_accepts_an_arbitrary_issuer_ruc():

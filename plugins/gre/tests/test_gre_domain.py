@@ -86,7 +86,7 @@ def test_not_ready_preflight_creates_nothing_and_reserves_nothing(db, certificat
 
 def test_production_emission_is_blocked_but_beta_is_allowed(db, certificate):
     _series(db, certificate["tenant_id"], environment="PRODUCTION")
-    with pytest.raises(GreNotReady) as error:
+    with pytest.raises(GreConflict) as error:
         documents.create_document(
             db,
             tenant_id=certificate["tenant_id"],
@@ -95,5 +95,5 @@ def test_production_emission_is_blocked_but_beta_is_allowed(db, certificate):
             emit=True,
             preflight_client=ReadyClient(),
         )
-    assert error.value.code == "GRE_PRODUCTION_NOT_READY"
+    assert error.value.code == "ENVIRONMENT_MISMATCH"
     assert db.query(GreSeries).filter_by(environment="PRODUCTION").one().next_number == 1

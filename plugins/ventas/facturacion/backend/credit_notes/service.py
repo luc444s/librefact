@@ -199,7 +199,7 @@ def preflight(db: Session, *, tenant_id: str, emission: FiscalEmission, request:
     snapshot = json.loads(emission.request_payload)
     ruc = snapshot.get("issuer", {}).get("ruc")
     environment = (emission.environment or "").upper()
-    deployment_environment = configured_environment()
+    deployment_environment = configured_environment(db, tenant_id)
     if environment not in ("BETA", "PRODUCTION"):
         raise ValueError("No se puede demostrar el entorno fiscal del comprobante")
     if environment != deployment_environment:

@@ -280,7 +280,12 @@ def create_document(
     emit: bool = False,
     preflight_client: Any | None = None,
 ) -> GreDocument:
-    env = preflight.environment(str(request.get("environment") or ""))
+    from plugins.configuracion.backend.fiscal_environment import resolve_fiscal_environment
+    env = resolve_fiscal_environment(db, tenant_id)
+    requested_env = str(request.get("environment") or env).upper()
+    if requested_env != env:
+        raise GreConflict("El entorno solicitado contradice Configuración.", code="ENVIRONMENT_MISMATCH")
+    request = {**request, "environment": env}
     document_type = str(request.get("document_type") or "09")
 
     normalized = _normalized_request(request)

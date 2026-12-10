@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import os
+import re
 import secrets
 from datetime import UTC, datetime
 
@@ -29,11 +30,41 @@ def _hash(token: str) -> str:
 
 def parse_authorization(value: str | None) -> str:
     raw = (value or "").strip()
-    prefix = 'Token token="'
-    if raw.startswith(prefix) and raw.endswith('"'):
-        raw = raw[len(prefix):-1]
-    if not raw or any(char.isspace() for char in raw):
-        raise AuthenticationError("Authorization inválido")
+    if not raw:
+        raise AuthenticationError(
+            "No se recibió el encabezado Authorization. Configure la aplicación "
+            "para enviarlo como: Authorization: Token token=\"SU_TOKEN\""
+        )
+    if raw.lower().startswith("bearer "):
+        raise AuthenticationError(
+            "Formato Bearer no compatible con Nubefact. Envíe: "
+            "Authorization: Token token=\"SU_TOKEN\""
+        )
+    # Nubefact documenta `Token token="..."`, pero integraciones antiguas
+    # suelen enviar `Token ...` o `Token token=...`. Aceptamos esas variantes
+    # en el borde y seguimos verificando exactamente el mismo hash del token.
+    token_match = re.fullmatch(
+        r"(?i)Token\s+(?:token\s*=\s*)?(?:\"([^\"]+)\"|([^\s\"]+))",
+        raw,
+    )
+    if token_match:
+        raw = token_match.group(1) or token_match.group(2)
+    elif raw.lower().startswith("token"):
+        raise AuthenticationError(
+            "El encabezado Authorization comienza con Token, pero no contiene "
+            "una credencial válida. Formatos admitidos: Token token=\"SU_TOKEN\", "
+            "Token token=SU_TOKEN o Token SU_TOKEN"
+        )
+    if not raw:
+        raise AuthenticationError(
+            "El token de Authorization está vacío. El formato esperado es: "
+            "Authorization: Token token=\"SU_TOKEN\""
+        )
+    if any(char.isspace() for char in raw):
+        raise AuthenticationError(
+            "El token de Authorization contiene espacios o saltos de línea. "
+            "Envíe únicamente el token o use: Token token=\"SU_TOKEN\""
+        )
     return raw
 
 

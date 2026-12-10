@@ -8,6 +8,7 @@ import { Tabs } from "@systutor/shell/ui/tabs";
 import { CertificateSettings } from "../components/CertificateDialog";
 import { GreCredentialSettings } from "../components/GreCredentialSettings";
 import { NubefactCompatibleSettings } from "../components/NubefactCompatibleSettings";
+import { FiscalEnvironmentSettings } from "../components/FiscalEnvironmentSettings";
 import { DocumentSeriesPage } from "./DocumentSeriesPage";
 
 export function ConfigurationPage() {
@@ -15,6 +16,11 @@ export function ConfigurationPage() {
   const permissions = useAuthStore((state) => state.permissions ?? []);
   const [activeTab, setActiveTab] = useState("series");
   const tabs = [
+    {
+      value: "fiscal-environment",
+      label: "Entorno fiscal",
+      content: <FiscalEnvironmentSettings />,
+    },
     {
       value: "series",
       label: "Series y correlativos",

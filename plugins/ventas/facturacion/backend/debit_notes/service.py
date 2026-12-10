@@ -84,7 +84,7 @@ def create(db:Session,*,tenant_id,idempotency_key,request):
         return existing
     emission=db.scalar(select(FiscalEmission).where(FiscalEmission.id==request["affected_document_id"],FiscalEmission.tenant_id==tenant_id).with_for_update())
     if not emission: raise LookupError("Documento afectado no encontrado")
-    environment=configured_environment()
+    environment=configured_environment(db, tenant_id)
     if emission.document_type not in ADJUSTABLE_DOCUMENT_TYPES or emission.status not in ACCEPTED_SOURCE_STATUSES or (emission.environment or "").upper()!=environment: raise ValueError(f"La nota requiere una factura o boleta {environment} aceptada")
     _validate_affected_series(emission,request["series"])
     snapshot=json.loads(emission.request_payload or "null")

@@ -35,9 +35,9 @@ MANAGE_DESPATCH = Depends(require_permission("gre.despatch.manage"))
 
 
 @router.get("/config", response_model=GreConfigRead, dependencies=[READ_SERIES])
-def get_config() -> GreConfigRead:
-    """Expose the deployment-fixed GRE environment as read-only."""
-    return GreConfigRead(environment=configured_environment())
+def get_config(db: Session = Depends(get_db_session), tenant=Depends(get_current_tenant_context)) -> GreConfigRead:
+    """Expose the canonical tenant-scoped GRE environment as read-only."""
+    return GreConfigRead(environment=configured_environment(db, tenant.current_tenant_id))
 
 
 def _http_error(exc: Exception, *, rollback: bool = False) -> HTTPException:
@@ -58,7 +58,7 @@ def create_series(
         record = series.create_series(
             db,
             tenant_id=tenant.current_tenant_id,
-            environment_value=payload.environment,
+            environment_value=configured_environment(db, tenant.current_tenant_id),
             document_type=payload.document_type,
             series=payload.series,
             next_number=payload.next_number,

@@ -346,16 +346,28 @@ def create_order_from_nubefact(
 
 def response_base(data: dict, *, status: str = "PENDING") -> dict:
     accepted = status in _ACCEPTED
-    return {
+    description = _STATUS_DESCRIPTIONS.get(status, "Aceptado por SUNAT")
+    series = data.get("serie", "")
+    number = data.get("numero")
+    identity = f"{series}-{number}" if series and number is not None else ""
+    message = (
+        f"Comprobante {identity} aceptado por SUNAT" if accepted and identity
+        else description
+    )
+    response = {
+        # Resumen humano primero: los artefactos Base64 pueden ocupar miles de
+        # caracteres y no deben ocultar el resultado fiscal en logs/debuggers.
+        "exito": accepted,
+        "mensaje": message,
+        "aceptada_por_sunat": accepted,
         "tipo_de_comprobante": data.get("tipo_de_comprobante"),
-        "serie": data.get("serie", ""),
-        "numero": data.get("numero"),
+        "serie": series,
+        "numero": number,
         "enlace": "",
         "enlace_del_pdf": "",
         "enlace_del_xml": "",
         "enlace_del_cdr": "",
-        "aceptada_por_sunat": accepted,
-        "sunat_description": _STATUS_DESCRIPTIONS.get(status, "Aceptado por SUNAT"),
+        "sunat_description": description,
         "sunat_note": None,
         "sunat_responsecode": "0" if accepted else None,
         "sunat_soap_error": "",
@@ -366,6 +378,11 @@ def response_base(data: dict, *, status: str = "PENDING") -> dict:
         "xml_zip_base64": None,
         "cdr_zip_base64": None,
     }
+    if data.get("_external_series") is not None:
+        response["serie_externa"] = data["_external_series"]
+    if data.get("_external_number") is not None and data.get("_external_number") != data.get("numero"):
+        response["numero_externo"] = data["_external_number"]
+    return response
 
 
 def observations_text(raw: str | None) -> str | None:

@@ -1,0 +1,16 @@
+{
+  "operacion": "generar_comprobante",
+  "tipo_de_comprobante": "2",
+  "serie": "-",
+  "numero": "7703",
+  "fecha_de_emision": "09-12-2026",
+  "cliente_tipo_de_documento": "-",
+  "cliente_numero_de_documento": "00000000",
+  "cliente_denominacion": "PUBLICO GENERAL",
+  "enviar_automaticamente_a_la_sunat": "N",
+  "total": "1.234,50",
+  "items": [{"descripcion": "ITEM DASH", "cantidad": "1", "valor_unitario": "1.234,50", "total": "1.234,50"}],
+  "sunat_transaction": "ignored-extra",
+  "guias": [],
+  "venta_al_credito": []
+}

@@ -33,6 +33,45 @@ def test_token_hash_uses_pepper_and_plaintext_is_not_stored(monkeypatch):
     assert auth.parse_authorization('Token token="selector.secret"') == "selector.secret"
 
 
+def test_response_starts_with_human_summary_before_base64_artifacts():
+    response = order_bridge.response_base(
+        {"tipo_de_comprobante": 2, "serie": "B001", "numero": 19510},
+        status="ACCEPTED",
+    )
+
+    assert list(response)[:3] == ["exito", "mensaje", "aceptada_por_sunat"]
+    assert response["exito"] is True
+    assert response["mensaje"] == "Comprobante B001-19510 aceptado por SUNAT"
+    assert list(response).index("mensaje") < list(response).index("xml_zip_base64")
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        'Token token="selector.secret"',
+        "Token token=selector.secret",
+        "Token selector.secret",
+        'token TOKEN="selector.secret"',
+    ],
+)
+def test_authorization_accepts_common_legacy_token_formats(header):
+    assert auth.parse_authorization(header) == "selector.secret"
+
+
+@pytest.mark.parametrize(
+    ("header", "message"),
+    [
+        (None, "No se recibió el encabezado Authorization"),
+        ("Bearer selector.secret", "Formato Bearer no compatible"),
+        ('Token token="selector.secret', "no contiene una credencial válida"),
+        ("selector. secret", "contiene espacios"),
+    ],
+)
+def test_authorization_errors_explain_the_invalid_format(header, message):
+    with pytest.raises(auth.AuthenticationError, match=message):
+        auth.parse_authorization(header)
+
+
 def test_order_bridge_keeps_series_number_customer_and_items(monkeypatch):
     data = normalize(INVOICE)
     captured = []

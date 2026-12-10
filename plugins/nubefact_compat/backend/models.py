@@ -24,6 +24,7 @@ class NubefactIntegration(Base):
     environment: Mapped[str] = mapped_column(String(16), nullable=False, default="BETA")
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     rate_limit_per_minute: Mapped[int] = mapped_column(Integer, nullable=False, default=60)
+    compat_mode: Mapped[str] = mapped_column(String(24), nullable=False, default="strict")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
@@ -57,4 +58,44 @@ class NubefactAudit(Base):
     action: Mapped[str] = mapped_column(String(40), nullable=False)
     outcome: Mapped[str] = mapped_column(String(16), nullable=False)
     detail_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class NubefactSeriesAlias(Base):
+    __tablename__ = "nubefact_series_aliases"
+    __table_args__ = (
+        UniqueConstraint(
+            "integration_id", "document_type", "legacy_series",
+            name="uq_nubefact_series_alias_identity",
+        ),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    integration_id: Mapped[str] = mapped_column(ForeignKey("nubefact_integrations.id"), nullable=False, index=True)
+    document_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    legacy_series: Mapped[str] = mapped_column(String(255), nullable=False)
+    canonical_series: Mapped[str] = mapped_column(String(4), nullable=False)
+    is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class NubefactExternalIdentity(Base):
+    """Stable bridge from the caller identity to the canonical fiscal identity."""
+
+    __tablename__ = "nubefact_external_identities"
+    __table_args__ = (
+        UniqueConstraint(
+            "integration_id", "environment", "document_type", "external_series", "external_number",
+            name="uq_nubefact_external_identity",
+        ),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    integration_id: Mapped[str] = mapped_column(ForeignKey("nubefact_integrations.id"), nullable=False, index=True)
+    environment: Mapped[str] = mapped_column(String(16), nullable=False)
+    document_type: Mapped[str] = mapped_column(String(8), nullable=False)
+    external_series: Mapped[str] = mapped_column(String(255), nullable=False)
+    external_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    canonical_series: Mapped[str] = mapped_column(String(4), nullable=False)
+    canonical_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    payload_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    response_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

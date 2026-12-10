@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import os
+import re
 from datetime import date
 from pathlib import Path
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from plugins.configuracion.backend.certificate_models import ConfigSunatCertificate
 from plugins.ventas.backend.models import SalesOrder
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[5]  # plugins/ventas/facturacion/backend/services/ → librefact/
@@ -27,16 +30,29 @@ def _load_env() -> None:
 
 
 def _get_tenant_config(db: Session, *, tenant_id: str) -> dict:
-    """Retrieve company config for issuer info from environment variables."""
+    """Retrieve issuer identity from the tenant's configured certificate."""
     _load_env()
-    ruc = os.environ.get("LIBREFACT_SUNAT_RUC", "")
-    legal_name = os.environ.get("LIBREFACT_SUNAT_ISSUER_LEGAL_NAME", "LIBREFACT BETA TEST")
+    certificate = db.scalar(
+        select(ConfigSunatCertificate).where(
+            ConfigSunatCertificate.tenant_id == tenant_id
+        )
+    )
+    if certificate is None:
+        raise ValueError(
+            "No hay certificado SUNAT configurado para el tenant; "
+            "cárguelo desde Configuración antes de emitir"
+        )
+    ruc = str(certificate.ruc)
+    organization = re.search(r"(?:^|/)O=([^/]+)", str(certificate.subject or ""))
+    legal_name = (
+        organization.group(1).strip()
+        if organization
+        else os.environ.get("LIBREFACT_SUNAT_ISSUER_LEGAL_NAME", "").strip()
+    )
     address = _get_issuer_address_config()
-    if not ruc:
-        raise ValueError("LIBREFACT_SUNAT_RUC no configurado en variables de entorno")
     return {
         "ruc": ruc,
-        "legal_name": legal_name,
+        "legal_name": legal_name or f"RUC {ruc}",
         "address": address,
     }
 

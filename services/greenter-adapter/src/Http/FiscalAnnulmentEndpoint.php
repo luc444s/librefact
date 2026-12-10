@@ -5,7 +5,6 @@ namespace Librefact\GreenterAdapter\Http;
 use Greenter\See;
 use Librefact\GreenterAdapter\Certificate\SigningMaterialResolver;
 use Librefact\GreenterAdapter\FiscalAnnulment\FiscalAnnulmentMapper;
-use Librefact\GreenterAdapter\Support\SunatEnvironment;
 
 final class FiscalAnnulmentEndpoint
 {
@@ -63,10 +62,12 @@ final class FiscalAnnulmentEndpoint
         $material = (new SigningMaterialResolver())->resolve($ruc);
         $see = new See(); $see->setCertificate($material['certificate_pem']);
         $see->setClaveSOL($ruc, $material['sol_user'], $material['sol_password']);
-        $environment = strtoupper(SunatEnvironment::required());
-        $requested = strtoupper(trim((string)($payload['environment'] ?? '')));
-        if ($requested !== '' && $requested !== $environment) {
-            throw new \InvalidArgumentException('El entorno de la comunicación no coincide con LIBREFACT_SUNAT_ENV.');
+        $environment = strtoupper(trim((string)($payload['environment'] ?? '')));
+        if (!in_array($environment, ['BETA', 'PRODUCTION'], true)) {
+            throw new \InvalidArgumentException('El payload debe incluir environment BETA o PRODUCTION.');
+        }
+        if ($environment === 'PRODUCTION' && getenv('LIBREFACT_ALLOW_PRODUCTION') !== '1') {
+            throw new \InvalidArgumentException('Producción requiere LIBREFACT_ALLOW_PRODUCTION=1 explícito.');
         }
         $see->setService($environment === 'PRODUCTION' ? \Greenter\Ws\Services\SunatEndpoints::FE_PRODUCCION : \Greenter\Ws\Services\SunatEndpoints::FE_BETA);
         return $see;

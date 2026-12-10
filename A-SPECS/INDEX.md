@@ -53,6 +53,9 @@ de 0059, 0061 y 0062 esté preparado. Por eso el orden de trabajo es
 | 0072 | Implementar `consultar_guia` compatible con Nubefact | 🟡 | Implementación local + suites compatibilidad 38/38 y GRE/cola 65/65; pendiente de commit | Revisar diff y commitear |
 | 0073 | Integrar comprobantes Nubefact en el dominio fiscal y eliminar `nubefact_requests` | ✅ | Suites 203/203 + tsc; F001-20 aceptada y RA-20261204-003 aceptada en SUNAT BETA; commit `67bf19b` | Cierre de trazabilidad |
 | 0075 | Cargar clave maestra GRE y persistir secretos fiscales entre releases | 🟡 | Implementación y verificación local completas; pendiente de commit | Revisar y commitear |
+| 0076 | Laxitud de compatibilidad Nubefact para sistema legacy (series y campos) | 📝 | A.SPEC en `A-SPECS/0076-nubefact-laxitud-legacy.md` | Implementar |
+| 0077 | Verificar retrocompatibilidad Nubefact contra la API real | 📝 | A.SPEC en `A-SPECS/0077-nubefact-compat-tests-api.md` (requiere 0076) | Implementar tras 0076 |
+| 0078 | Unificar el entorno fiscal tenant en Configuración | 📝 | A.SPEC en `A-SPECS/0078-configuracion-entorno-fiscal-fuente-verdad.md` | Implementar |
 
 > **Estado del worktree:** 0065 está implementada y verificada localmente en el
 > worktree, pendiente de revisión y commit. Los siguientes cortes deben partir

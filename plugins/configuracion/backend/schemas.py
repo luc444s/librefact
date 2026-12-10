@@ -59,3 +59,19 @@ class DocumentSeriesRead(BaseModel):
     created_by: str
     created_at: datetime
     updated_at: datetime
+
+
+class FiscalEnvironmentWrite(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    environment: Literal["BETA", "PRODUCTION"]
+    confirm_production: bool = False
+
+
+class FiscalEnvironmentRead(BaseModel):
+    environment: Literal["BETA", "PRODUCTION"]
+    endpoint: str
+    production_allowed: bool
+    production_confirmed_at: datetime | None
+    certificate_configured: bool
+    gre_credentials_configured: bool
+    updated_at: datetime

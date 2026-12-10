@@ -1,0 +1,32 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "../../../../apps/web/src/lib/react-query";
+import { Alert } from "@systutor/shell/ui/alert";
+import { Button } from "@systutor/shell/ui/button";
+import { Select } from "@systutor/shell/ui/select";
+import { configuracionKeys, getFiscalEnvironment, saveFiscalEnvironment } from "../api";
+import type { GreCredentialEnvironment } from "../types";
+
+export function FiscalEnvironmentSettings() {
+  const client = useQueryClient();
+  const query = useQuery({ queryKey: configuracionKeys.fiscalEnvironment, queryFn: getFiscalEnvironment });
+  const [selected, setSelected] = useState<GreCredentialEnvironment | null>(null);
+  const [confirmed, setConfirmed] = useState(false);
+  const mutation = useMutation({
+    mutationFn: () => saveFiscalEnvironment(selected ?? query.data?.environment ?? "BETA", confirmed),
+    onSuccess: async () => {
+      setConfirmed(false);
+      await client.invalidateQueries({ queryKey: configuracionKeys.fiscalEnvironment });
+      await client.invalidateQueries({ queryKey: ["configuracion", "nubefact-compatible"] });
+    },
+  });
+  const value = selected ?? query.data?.environment ?? "BETA";
+  return <div className="space-y-4 rounded-2xl border border-border bg-surface p-5 shadow-sm">
+    <div><h3 className="text-lg font-semibold">Entorno fiscal</h3><p className="text-sm text-muted-foreground">Fuente única para facturación, GRE y API Nubefact-compatible.</p></div>
+    {query.error ? <Alert title="No se pudo leer el entorno">{query.error.message}</Alert> : null}
+    {mutation.error ? <Alert title="No se pudo guardar">{mutation.error.message}</Alert> : null}
+    <Select value={value} onChange={(next) => { setSelected(next as GreCredentialEnvironment); setConfirmed(false); }} options={[{ value: "BETA", label: "Beta" }, { value: "PRODUCTION", label: "Producción SUNAT" }]} />
+    {value === "PRODUCTION" ? <label className="flex gap-2 text-sm"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} /> Confirmo explícitamente que los documentos nuevos se enviarán a SUNAT Producción.</label> : null}
+    <dl className="grid gap-2 text-sm sm:grid-cols-3"><div><dt className="text-muted-foreground">Endpoint objetivo</dt><dd className="break-all">{query.data?.endpoint ?? "—"}</dd></div><div><dt className="text-muted-foreground">Certificado</dt><dd>{query.data?.certificate_configured ? "Configurado" : "Pendiente"}</dd></div><div><dt className="text-muted-foreground">Credenciales GRE</dt><dd>{query.data?.gre_credentials_configured ? "Configuradas" : "Pendientes"}</dd></div></dl>
+    <Button type="button" disabled={mutation.isPending || (value === "PRODUCTION" && !confirmed)} onClick={() => mutation.mutate()}>{mutation.isPending ? "Guardando…" : "Guardar entorno"}</Button>
+  </div>;
+}

@@ -6,12 +6,12 @@ import { Alert } from "@systutor/shell/ui/alert";
 import { Button } from "@systutor/shell/ui/button";
 import { Dialog } from "@systutor/shell/ui/dialog";
 import { Input } from "@systutor/shell/ui/input";
-import { Select } from "@systutor/shell/ui/select";
 
 import {
   configuracionKeys,
   deleteGreCredentials,
   getGreCredentials,
+  getFiscalEnvironment,
   saveGreCredentials,
   verifyGreCredentials,
 } from "../api";
@@ -19,11 +19,6 @@ import type { GreCredentialEnvironment, GreCredentialVerification } from "../typ
 
 const SUNAT_PORTAL_URL = "https://e-menu.sunat.gob.pe";
 const APP_NAME = "SYSTUTOR";
-
-const ENVIRONMENTS: Array<{ value: GreCredentialEnvironment; label: string }> = [
-  { value: "PRODUCTION", label: "Producción SUNAT" },
-  { value: "BETA", label: "Beta (sandbox Nubefact)" },
-];
 
 function verificationMessage(verification: GreCredentialVerification): string {
   if (verification.status === "READY") {
@@ -40,7 +35,8 @@ export function GreCredentialSettings() {
   const canManage = useAuthStore((state) =>
     (state.permissions ?? []).includes("configuracion.gre_credentials.manage"),
   );
-  const [environment, setEnvironment] = useState<GreCredentialEnvironment>("PRODUCTION");
+  const fiscalQuery = useQuery({ queryKey: configuracionKeys.fiscalEnvironment, queryFn: getFiscalEnvironment });
+  const environment: GreCredentialEnvironment = fiscalQuery.data?.environment ?? "BETA";
   const [connectionOpen, setConnectionOpen] = useState(false);
   const [clientId, setClientId] = useState("");
   const [clientSecret, setClientSecret] = useState("");
@@ -117,18 +113,6 @@ export function GreCredentialSettings() {
   const configured = Boolean(metadata?.configured);
   const appUrl = typeof window === "undefined" ? "https://tudominio.com" : window.location.origin;
   const isConnecting = saveMutation.isPending || verifyMutation.isPending;
-
-  function changeEnvironment(value: string) {
-    setEnvironment(value as GreCredentialEnvironment);
-    setConnectionOpen(false);
-    setClientId("");
-    setClientSecret("");
-    setShowSecret(false);
-    setErrorMessage(null);
-    setSuccessMessage(null);
-    setCopiedField(null);
-    verifyMutation.reset();
-  }
 
   function openConnection() {
     if (!canManage) {
@@ -236,15 +220,7 @@ export function GreCredentialSettings() {
         </div>
 
         <div className="mt-5 flex flex-col gap-3 border-t border-border pt-5 sm:flex-row sm:items-end sm:justify-between">
-          <label className="block w-full max-w-xs space-y-1 text-sm">
-            <span className="text-foreground">Entorno de conexión</span>
-            <Select
-              value={environment}
-              onChange={changeEnvironment}
-              options={ENVIRONMENTS}
-              placeholder="Selecciona entorno"
-            />
-          </label>
+          <div className="text-sm"><span className="text-muted-foreground">Entorno fiscal: </span><strong>{environment}</strong></div>
           <div className="flex flex-wrap gap-2">
             <Button type="button" disabled={!canManage} onClick={openConnection}>
               Conectarse a SUNAT

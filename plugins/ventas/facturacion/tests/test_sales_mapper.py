@@ -9,6 +9,14 @@ from unittest.mock import patch
 from plugins.ventas.facturacion.backend.services import sales_mapper
 
 
+class IssuerDatabase:
+    def scalar(self, _statement):
+        return SimpleNamespace(
+            ruc="10180103126",
+            subject="/C=PE/O=ARMAS QUEZADA TITO MILTON/OU=10180103126",
+        )
+
+
 class SalesMapperIssuerAddressTest(unittest.TestCase):
     def test_issuer_address_uses_structured_sunat_env(self) -> None:
         env = {
@@ -34,7 +42,7 @@ class SalesMapperIssuerAddressTest(unittest.TestCase):
         )
 
         with patch.dict(os.environ, env, clear=True):
-            payload = sales_mapper.map_order_to_adapter_payload(SimpleNamespace(), order=order)
+            payload = sales_mapper.map_order_to_adapter_payload(IssuerDatabase(), order=order)
 
         address = payload["issuer"]["address"]
         self.assertEqual(address["ubigueo"], "130101")
@@ -75,7 +83,7 @@ class SalesMapperIssuerAddressTest(unittest.TestCase):
         )
 
         with patch.dict(os.environ, env, clear=True):
-            payload = sales_mapper.map_order_to_adapter_payload(SimpleNamespace(), order=order)
+            payload = sales_mapper.map_order_to_adapter_payload(IssuerDatabase(), order=order)
 
         self.assertEqual(payload["items"][0]["description"], "gaseosa pepsi 500ml")
         self.assertEqual(payload["items"][0]["sku"], "7750670014984")
@@ -88,8 +96,14 @@ class SalesMapperIssuerAddressTest(unittest.TestCase):
 class CatalogIndependentItemTest(unittest.TestCase):
     def test_mapper_uses_snapshot_without_database_queries(self) -> None:
         class NoDatabaseAccess:
+            def scalar(self, _statement):
+                return SimpleNamespace(
+                    ruc="10180103126",
+                    subject="/C=PE/O=ARMAS QUEZADA TITO MILTON/OU=10180103126",
+                )
+
             def execute(self, *_args, **_kwargs):
-                raise AssertionError("El mapper tributario no debe consultar la base/catálogo")
+                raise AssertionError("El mapper tributario no debe consultar el catálogo")
 
         order = SimpleNamespace(
             tenant_id="tenant-1",

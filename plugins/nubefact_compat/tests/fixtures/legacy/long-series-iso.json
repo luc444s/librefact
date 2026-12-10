@@ -1,0 +1,19 @@
+{
+  "operacion": "generar_comprobante",
+  "tipo_de_comprobante": "2",
+  "serie": "985948954",
+  "numero": "7701",
+  "fecha_de_emision": "2026-12-09T00:00:00",
+  "cliente_tipo_de_documento": "-",
+  "cliente_numero_de_documento": "00000000",
+  "cliente_denominacion": "PUBLICO GENERAL",
+  "enviar_automaticamente_a_la_sunat": "S",
+  "enviar_automaticamente_al_cliente": "",
+  "total_gravada": "1,50",
+  "total_igv": "0,27",
+  "total": "1,77",
+  "items": [null, {}, {"descripcion": "ITEM ISO", "cantidad": "1,5", "valor_unitario": "1,00", "subtotal": "1,50", "igv": "0,27", "total": "1,77"}],
+  "sunat_transaction": "legacy-extra",
+  "guias": [],
+  "venta_al_credito": []
+}

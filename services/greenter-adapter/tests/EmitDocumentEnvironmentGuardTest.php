@@ -22,7 +22,6 @@ final class EmitDocumentEnvironmentGuardTest extends TestCase
 
     public function testProductionRequiresAnExplicitAllowFlag(): void
     {
-        putenv('LIBREFACT_SUNAT_ENV=production');
         putenv('LIBREFACT_ALLOW_PRODUCTION');
 
         $payload = json_decode(
@@ -31,6 +30,7 @@ final class EmitDocumentEnvironmentGuardTest extends TestCase
             512,
             JSON_THROW_ON_ERROR
         );
+        $payload['environment'] = 'PRODUCTION';
         $payload['auto_execute'] = true;
 
         $response = (new EmitDocumentEndpoint())->handle('POST', '/documents/emit', $payload);
@@ -41,14 +41,13 @@ final class EmitDocumentEnvironmentGuardTest extends TestCase
 
     public function testMissingEnvironmentIsRejectedInsteadOfDefaultingToBeta(): void
     {
-        putenv('LIBREFACT_SUNAT_ENV');
-
         $payload = json_decode(
             file_get_contents(__DIR__ . '/fixtures/emit_invoice_minimal.json'),
             true,
             512,
             JSON_THROW_ON_ERROR
         );
+        unset($payload['environment']);
         $payload['auto_execute'] = true;
 
         $response = (new EmitDocumentEndpoint())->handle('POST', '/documents/emit', $payload);
