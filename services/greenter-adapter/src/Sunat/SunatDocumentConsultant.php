@@ -7,7 +7,6 @@ namespace Librefact\GreenterAdapter\Sunat;
 use Greenter\Model\Response\StatusCdrResult;
 use Greenter\Ws\Services\ConsultCdrService;
 use Greenter\Ws\Services\SoapClient;
-use Greenter\Ws\Services\SunatEndpoints;
 use Greenter\Ws\Services\WsdlProvider;
 
 /**
@@ -19,6 +18,7 @@ use Greenter\Ws\Services\WsdlProvider;
 final class SunatDocumentConsultant
 {
     private const BETA_CONSULT_ENDPOINT = 'https://e-beta.sunat.gob.pe/ol-it-wsconscpegem-beta/billConsultService';
+    private const PRODUCTION_CONSULT_ENDPOINT = 'https://e-factura.sunat.gob.pe/ol-it-wsconscpegem/billConsultService';
 
     /** @var object|null */
     private $service;
@@ -86,6 +86,6 @@ final class SunatDocumentConsultant
             return $configured;
         }
 
-        return $this->isBeta($credentials) ? self::BETA_CONSULT_ENDPOINT : SunatEndpoints::FE_CONSULTA_CDR;
+        return $this->isBeta($credentials) ? self::BETA_CONSULT_ENDPOINT : self::PRODUCTION_CONSULT_ENDPOINT;
     }
 }

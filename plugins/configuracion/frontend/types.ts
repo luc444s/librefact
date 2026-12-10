@@ -56,6 +56,7 @@ export type GreCredentialEnvironment = "BETA" | "PRODUCTION";
 export type FiscalEnvironment = {
   environment: GreCredentialEnvironment;
   endpoint: string;
+  consult_endpoint: string;
   production_allowed: boolean;
   production_confirmed_at: string | null;
   certificate_configured: boolean;

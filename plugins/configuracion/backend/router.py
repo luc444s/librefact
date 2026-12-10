@@ -7,9 +7,19 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from systutor.api.deps import get_db_session
-from systutor.kernel.auth.dependencies import get_current_tenant_context, require_permission
+from systutor.kernel.auth.dependencies import (
+    get_current_tenant_context,
+    require_permission,
+)
 from systutor.kernel.tenants.context import TenantContext
 
+from plugins.configuracion.backend.certificate_models import ConfigSunatCertificate
+from plugins.configuracion.backend.fiscal_environment import (
+    consult_endpoint_for,
+    endpoint_for,
+    get_fiscal_environment,
+    set_fiscal_environment,
+)
 from plugins.configuracion.backend.schemas import (
     DocumentSeriesCreateRequest,
     DocumentSeriesRead,
@@ -17,8 +27,6 @@ from plugins.configuracion.backend.schemas import (
     FiscalEnvironmentRead,
     FiscalEnvironmentWrite,
 )
-from plugins.configuracion.backend.certificate_models import ConfigSunatCertificate
-from plugins.configuracion.backend.fiscal_environment import endpoint_for, get_fiscal_environment, set_fiscal_environment
 from plugins.configuracion.backend.services import (
     create_document_series,
     list_document_series,
@@ -48,6 +56,7 @@ def _fiscal_read(db: Session, tenant_id: str) -> FiscalEnvironmentRead:
     return FiscalEnvironmentRead(
         environment=row.environment,
         endpoint=endpoint_for(row.environment),
+        consult_endpoint=consult_endpoint_for(row.environment),
         production_allowed=os.getenv("LIBREFACT_ALLOW_PRODUCTION") == "1",
         production_confirmed_at=row.production_confirmed_at,
         certificate_configured=certificate is not None,

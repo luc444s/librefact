@@ -12,6 +12,8 @@ from plugins.configuracion.backend.models import ConfigFiscalEnvironment
 FISCAL_ENVIRONMENTS = ("BETA", "PRODUCTION")
 BETA_ENDPOINT = "https://e-beta.sunat.gob.pe/ol-ti-itcpfegem-beta/billService"
 PRODUCTION_ENDPOINT = "https://e-factura.sunat.gob.pe/ol-ti-itcpfegem/billService"
+BETA_CONSULT_ENDPOINT = "https://e-beta.sunat.gob.pe/ol-it-wsconscpegem-beta/billConsultService"
+PRODUCTION_CONSULT_ENDPOINT = "https://e-factura.sunat.gob.pe/ol-it-wsconscpegem/billConsultService"
 
 
 def resolve_fiscal_environment(db: Session, tenant_id: str) -> str:
@@ -66,3 +68,11 @@ def _nubefact_model() -> Any:
 
 def endpoint_for(environment: str) -> str:
     return PRODUCTION_ENDPOINT if environment == "PRODUCTION" else BETA_ENDPOINT
+
+
+def consult_endpoint_for(environment: str) -> str:
+    return (
+        PRODUCTION_CONSULT_ENDPOINT
+        if environment == "PRODUCTION"
+        else BETA_CONSULT_ENDPOINT
+    )

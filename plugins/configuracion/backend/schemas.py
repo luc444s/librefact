@@ -70,6 +70,7 @@ class FiscalEnvironmentWrite(BaseModel):
 class FiscalEnvironmentRead(BaseModel):
     environment: Literal["BETA", "PRODUCTION"]
     endpoint: str
+    consult_endpoint: str
     production_allowed: bool
     production_confirmed_at: datetime | None
     certificate_configured: bool
