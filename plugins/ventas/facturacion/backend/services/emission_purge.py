@@ -10,9 +10,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from plugins.ventas.backend.models import SalesOrder, SalesOrderEvent, SalesOrderItem
 from plugins.ventas.facturacion.backend.models import (
     FiscalCreditNote,
     FiscalCreditNoteItem,
@@ -169,6 +170,36 @@ def _delete_external_identity(db: Session, *, tenant_id: str, emission: FiscalEm
     )
 
 
+def _delete_order_if_empty(
+    db: Session, *, tenant_id: str, order_id: str
+) -> bool:
+    """Remove the originating order once it has no fiscal emissions left."""
+    remaining = db.scalar(
+        select(func.count())
+        .select_from(FiscalEmission)
+        .where(FiscalEmission.order_id == order_id)
+    )
+    if remaining:
+        return False
+    exists = db.scalar(
+        select(func.count())
+        .select_from(SalesOrder)
+        .where(SalesOrder.id == order_id, SalesOrder.tenant_id == tenant_id)
+    )
+    if not exists:
+        return False
+    db.execute(delete(SalesOrderItem).where(SalesOrderItem.order_id == order_id))
+    db.execute(delete(SalesOrderEvent).where(SalesOrderEvent.order_id == order_id))
+    db.execute(
+        delete(SalesOrder).where(
+            SalesOrder.id == order_id,
+            SalesOrder.tenant_id == tenant_id,
+        )
+    )
+    db.flush()
+    return True
+
+
 def purge_beta_emission(db: Session, *, tenant_id: str, emission_id: str) -> dict:
     """Permanently remove one BETA emission and every local dependent artifact.
 
@@ -210,6 +241,8 @@ def purge_beta_emission(db: Session, *, tenant_id: str, emission_id: str) -> dic
     }
     _remove_stored_file(emission.xml_path)
     _remove_stored_file(emission.cdr_zip_path)
+    order_id = emission.order_id
     db.delete(emission)
     db.flush()
-    return summary
+    order_deleted = _delete_order_if_empty(db, tenant_id=tenant_id, order_id=order_id)
+    return {**summary, "order_deleted": order_deleted}

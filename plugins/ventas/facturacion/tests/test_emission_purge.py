@@ -31,6 +31,23 @@ def db():
         connection.execute(text("CREATE TABLE tenants (id VARCHAR(36) PRIMARY KEY, slug VARCHAR(100))"))
         connection.execute(text("INSERT INTO tenants (id, slug) VALUES (:id, 'tenant-1')"), {"id": TENANT})
         connection.execute(text("INSERT INTO tenants (id, slug) VALUES (:id, 'tenant-2')"), {"id": OTHER_TENANT})
+        connection.execute(text("CREATE TABLE users (id VARCHAR(36) PRIMARY KEY)"))
+        connection.execute(text("INSERT INTO users (id) VALUES ('user-1')"))
+        connection.execute(text("CREATE TABLE crm_customers (id VARCHAR(36) PRIMARY KEY)"))
+        connection.execute(text("CREATE TABLE cfg_document_series (id VARCHAR(36) PRIMARY KEY)"))
+        connection.execute(text(
+            "CREATE TABLE ventas_orders (id VARCHAR(36) PRIMARY KEY, tenant_id VARCHAR(36) NOT NULL, "
+            "document_type VARCHAR(20), status VARCHAR(20), order_date DATE, created_by VARCHAR(36), "
+            "document_series VARCHAR(4), document_number INTEGER)"
+        ))
+        connection.execute(text(
+            "CREATE TABLE ventas_order_items (id VARCHAR(36) PRIMARY KEY, order_id VARCHAR(36) NOT NULL, "
+            "description VARCHAR(255))"
+        ))
+        connection.execute(text(
+            "CREATE TABLE ventas_order_events (id VARCHAR(36) PRIMARY KEY, order_id VARCHAR(36) NOT NULL, "
+            "to_status VARCHAR(20))"
+        ))
         for model in (
             FiscalEmission,
             FiscalEmissionItem,
@@ -129,6 +146,19 @@ def test_purge_beta_emission_removes_all_local_traces_and_frees_correlative(
 ):
     monkeypatch.setattr(emission_purge, "_PROJECT_ROOT", tmp_path)
     monkeypatch.setattr(emission_purge, "_STORAGE_ROOT", tmp_path / "storage" / "sunat")
+    db.execute(text(
+        "INSERT INTO ventas_orders (id, tenant_id, document_type, status, order_date, created_by) "
+        "VALUES ('order-1', :tenant, 'FACTURA', 'CONFIRMED', '2026-12-10', 'user-1')"
+    ), {"tenant": TENANT})
+    db.execute(text(
+        "INSERT INTO ventas_order_items (id, order_id, description) "
+        "VALUES ('order-item-1', 'order-1', 'ITEM')"
+    ))
+    db.execute(text(
+        "INSERT INTO ventas_order_events (id, order_id, to_status) "
+        "VALUES ('order-event-1', 'order-1', 'CONFIRMED')"
+    ))
+    db.commit()
     emission = _emission(db)
     item = _item(db, emission)
     job = _job(db, emission)
@@ -153,6 +183,9 @@ def test_purge_beta_emission_removes_all_local_traces_and_frees_correlative(
     assert db.execute(text("SELECT count(*) FROM fiscal_emission_items WHERE id = :id"), {"id": item_id}).scalar_one() == 0
     assert db.execute(text("SELECT count(*) FROM fiscal_jobs WHERE id = :id"), {"id": job_id}).scalar_one() == 0
     assert db.execute(text("SELECT count(*) FROM nubefact_external_identities WHERE id = :id"), {"id": identity_id}).scalar_one() == 0
+    assert db.execute(text("SELECT count(*) FROM ventas_orders WHERE id = 'order-1'")).scalar_one() == 0
+    assert db.execute(text("SELECT count(*) FROM ventas_order_items")).scalar_one() == 0
+    assert db.execute(text("SELECT count(*) FROM ventas_order_events")).scalar_one() == 0
     assert not xml_path.exists()
     assert not cdr_path.exists()
 

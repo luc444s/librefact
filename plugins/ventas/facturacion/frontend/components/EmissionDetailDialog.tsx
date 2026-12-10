@@ -271,7 +271,8 @@ export function EmissionDetailDialog({ emission, onClose }: EmissionDetailDialog
             <strong>
               {emission ? `${emission.document_series}-${emission.document_number}` : ""}
             </strong>
-            , sus ítems, notas de crédito/débito y anulaciones asociadas.
+            , sus ítems, notas de crédito/débito, anulaciones asociadas y el pedido de venta
+            completo cuando no tenga otras emisiones.
           </p>
           <p className="text-muted-foreground">
             Esta acción no se puede deshacer y libera el correlativo para poder emitirlo
