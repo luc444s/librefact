@@ -38,7 +38,7 @@ def db():
         connection.execute(text(
             "CREATE TABLE ventas_orders (id VARCHAR(36) PRIMARY KEY, tenant_id VARCHAR(36) NOT NULL, "
             "document_type VARCHAR(20), status VARCHAR(20), order_date DATE, created_by VARCHAR(36), "
-            "document_series VARCHAR(4), document_number INTEGER)"
+            "document_series VARCHAR(4), document_number INTEGER, document_full_number VARCHAR(20))"
         ))
         connection.execute(text(
             "CREATE TABLE ventas_order_items (id VARCHAR(36) PRIMARY KEY, order_id VARCHAR(36) NOT NULL, "
@@ -295,6 +295,53 @@ def test_purge_cascades_beta_notes_and_annulments(db: Session):
         "fiscal_annulments",
     ):
         assert db.execute(text(f"SELECT count(*) FROM {table}")).scalar_one() == 0
+
+
+def test_purge_beta_order_removes_order_and_all_emissions(db: Session):
+    db.execute(text(
+        "INSERT INTO ventas_orders (id, tenant_id, document_type, status, order_date, created_by) "
+        "VALUES ('order-1', :tenant, 'FACTURA', 'CANCELLED', '2026-12-10', 'user-1')"
+    ), {"tenant": TENANT})
+    db.execute(text(
+        "INSERT INTO ventas_order_items (id, order_id, description) "
+        "VALUES ('order-item-1', 'order-1', 'ITEM')"
+    ))
+    db.execute(text(
+        "INSERT INTO ventas_order_events (id, order_id, to_status) "
+        "VALUES ('order-event-1', 'order-1', 'CONFIRMED')"
+    ))
+    emission = _emission(db)
+    _item(db, emission)
+    db.commit()
+
+    summary = emission_purge.purge_beta_order(
+        db, tenant_id=TENANT, order_id="order-1"
+    )
+
+    assert summary["emissions_purged"] == 1
+    for table in (
+        "ventas_orders",
+        "ventas_order_items",
+        "ventas_order_events",
+        "fiscal_emissions",
+        "fiscal_emission_items",
+    ):
+        assert db.execute(text(f"SELECT count(*) FROM {table}")).scalar_one() == 0
+
+
+def test_purge_beta_order_rejects_orders_with_production_emissions(db: Session):
+    db.execute(text(
+        "INSERT INTO ventas_orders (id, tenant_id, document_type, status, order_date, created_by) "
+        "VALUES ('order-1', :tenant, 'FACTURA', 'CANCELLED', '2026-12-10', 'user-1')"
+    ), {"tenant": TENANT})
+    emission = _emission(db, environment="PRODUCTION")
+
+    with pytest.raises(emission_purge.EmissionPurgeError, match="BETA"):
+        emission_purge.purge_beta_order(db, tenant_id=TENANT, order_id="order-1")
+
+    db.rollback()
+    assert db.execute(text("SELECT count(*) FROM ventas_orders")).scalar_one() == 1
+    assert db.execute(text("SELECT count(*) FROM fiscal_emissions WHERE id = :id"), {"id": emission.id}).scalar_one() == 1
 
 
 def test_purge_rejects_production_emission(db: Session):

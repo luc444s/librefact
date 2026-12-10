@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, HTTPException, Request, status
 from sqlalchemy.orm import Session
+from systutor.kernel.audit.service import record_audit
 from systutor.kernel.tenants.context import TenantContext
 
 from plugins.ventas.backend.models import SalesOrder
@@ -24,6 +25,7 @@ from plugins.ventas.backend.schemas import (
     SalesOrderUpdateRequest,
 )
 from plugins.ventas.backend.services import orders
+from plugins.ventas.facturacion.backend.services import emission_purge
 
 router = APIRouter(prefix="/orders", tags=["ventas"])
 
@@ -260,3 +262,39 @@ def close_order(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     db.commit()
     return SalesOrderRead.model_validate(_serialize_order(order))
+
+
+@router.delete("/{order_id}/beta", status_code=status.HTTP_204_NO_CONTENT, dependencies=[REQUIRE_ORDER_MANAGE])
+def purge_beta_order(
+    order_id: str,
+    request: Request,
+    db: Session = DB_SESSION,
+    tenant_context: TenantContext = TENANT_CONTEXT,
+) -> None:
+    try:
+        summary = emission_purge.purge_beta_order(
+            db, tenant_id=tenant_context.current_tenant_id, order_id=order_id
+        )
+    except LookupError as exc:
+        db.rollback()
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except emission_purge.EmissionPurgeError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    record_audit(
+        db,
+        tenant_id=tenant_context.current_tenant_id,
+        branch_id=tenant_context.current_branch_id,
+        actor_user_id=tenant_context.current_user_id,
+        actor_type="user",
+        module="ventas",
+        action="BETA_ORDER_PURGED",
+        entity_type="SalesOrder",
+        entity_id=order_id,
+        result="success",
+        correlation_id=getattr(request.state, "correlation_id", None),
+        request_id=getattr(request.state, "request_id", None),
+        details=summary,
+        validate_scope=False,
+    )
+    db.commit()

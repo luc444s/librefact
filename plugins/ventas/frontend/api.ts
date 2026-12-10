@@ -69,6 +69,10 @@ export function closeOrder(id: string, reason: string) {
   });
 }
 
+export async function purgeBetaOrder(id: string): Promise<void> {
+  await apiRequest<void>(`${BASE}/${id}/beta`, { method: "DELETE" });
+}
+
 export function getSalesOrdersReport(params: { from: string; to: string }) {
   return apiRequest<SalesOrdersReport>(`${REPORT_BASE}/orders${buildQuery(params)}`);
 }

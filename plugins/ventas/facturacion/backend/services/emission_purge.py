@@ -200,6 +200,35 @@ def _delete_order_if_empty(
     return True
 
 
+def _purge_locked_emission(db: Session, *, tenant_id: str, emission: FiscalEmission) -> dict:
+    _require_beta(emission.environment, "comprobantes")
+    if str(emission.status or "").upper() == "SENDING":
+        raise EmissionPurgeError(
+            "No se puede eliminar una emisión BETA mientras está en envío"
+        )
+    _delete_credit_notes(db, tenant_id=tenant_id, emission_id=emission.id)
+    _delete_debit_notes(db, tenant_id=tenant_id, emission_id=emission.id)
+    _delete_annulments(db, tenant_id=tenant_id, emission_id=emission.id)
+    _delete_external_identity(db, tenant_id=tenant_id, emission=emission)
+    db.execute(
+        delete(FiscalEmissionItem).where(FiscalEmissionItem.emission_id == emission.id)
+    )
+    _delete_jobs(db, entity_type="FISCAL_EMISSION", entity_ids=[emission.id])
+
+    summary = {
+        "emission_id": emission.id,
+        "document_type": emission.document_type,
+        "document_series": emission.document_series,
+        "document_number": emission.document_number,
+        "environment": emission.environment,
+    }
+    _remove_stored_file(emission.xml_path)
+    _remove_stored_file(emission.cdr_zip_path)
+    db.delete(emission)
+    db.flush()
+    return summary
+
+
 def purge_beta_emission(db: Session, *, tenant_id: str, emission_id: str) -> dict:
     """Permanently remove one BETA emission and every local dependent artifact.
 
@@ -217,32 +246,59 @@ def purge_beta_emission(db: Session, *, tenant_id: str, emission_id: str) -> dic
     if emission is None:
         raise LookupError("Emisión no encontrada")
 
-    _require_beta(emission.environment, "comprobantes")
-    if str(emission.status or "").upper() == "SENDING":
-        raise EmissionPurgeError(
-            "No se puede eliminar una emisión BETA mientras está en envío"
-        )
-    _delete_credit_notes(db, tenant_id=tenant_id, emission_id=emission.id)
-    _delete_debit_notes(db, tenant_id=tenant_id, emission_id=emission.id)
-    _delete_annulments(db, tenant_id=tenant_id, emission_id=emission.id)
-    _delete_external_identity(db, tenant_id=tenant_id, emission=emission)
-
-    db.execute(
-        delete(FiscalEmissionItem).where(FiscalEmissionItem.emission_id == emission.id)
-    )
-    _delete_jobs(db, entity_type="FISCAL_EMISSION", entity_ids=[emission.id])
-
-    summary = {
-        "emission_id": emission.id,
-        "document_type": emission.document_type,
-        "document_series": emission.document_series,
-        "document_number": emission.document_number,
-        "environment": emission.environment,
-    }
-    _remove_stored_file(emission.xml_path)
-    _remove_stored_file(emission.cdr_zip_path)
     order_id = emission.order_id
-    db.delete(emission)
-    db.flush()
+    summary = _purge_locked_emission(db, tenant_id=tenant_id, emission=emission)
     order_deleted = _delete_order_if_empty(db, tenant_id=tenant_id, order_id=order_id)
     return {**summary, "order_deleted": order_deleted}
+
+
+def purge_beta_order(db: Session, *, tenant_id: str, order_id: str) -> dict:
+    """Remove a sales order and all of its BETA emissions and artifacts.
+
+    The whole purge is refused when the order has any non-BETA emission.
+    """
+    order = db.execute(
+        select(SalesOrder.document_type, SalesOrder.document_full_number, SalesOrder.status)
+        .where(SalesOrder.id == order_id, SalesOrder.tenant_id == tenant_id)
+        .with_for_update()
+    ).first()
+    if order is None:
+        raise LookupError("Pedido no encontrado")
+
+    emissions = list(
+        db.scalars(
+            select(FiscalEmission)
+            .where(
+                FiscalEmission.order_id == order_id,
+                FiscalEmission.tenant_id == tenant_id,
+            )
+            .with_for_update()
+        )
+    )
+    for emission in emissions:
+        _require_beta(emission.environment, "pedidos")
+    if not emissions and str(order.status or "").upper() not in ("CANCELLED", "CLOSED"):
+        raise EmissionPurgeError(
+            "El pedido no tiene comprobantes BETA; cancélalo o ciérralo antes de eliminarlo"
+        )
+
+    purged = [
+        _purge_locked_emission(db, tenant_id=tenant_id, emission=emission)
+        for emission in emissions
+    ]
+    db.execute(delete(SalesOrderItem).where(SalesOrderItem.order_id == order_id))
+    db.execute(delete(SalesOrderEvent).where(SalesOrderEvent.order_id == order_id))
+    db.execute(
+        delete(SalesOrder).where(
+            SalesOrder.id == order_id,
+            SalesOrder.tenant_id == tenant_id,
+        )
+    )
+    db.flush()
+    return {
+        "order_id": order_id,
+        "emissions_purged": len(purged),
+        "document_type": order.document_type,
+        "document_full_number": order.document_full_number,
+        "order_deleted": True,
+    }

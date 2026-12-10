@@ -4,7 +4,7 @@ import { Button } from "@systutor/shell/ui/button";
 import { Dialog } from "@systutor/shell/ui/dialog";
 import { listOrderEmissions } from "../../../facturacion/frontend/api";
 import { EmitSunatButton } from "../../../facturacion/frontend/components/EmitSunatButton";
-import { cancelOrder, closeOrder } from "../../api";
+import { cancelOrder, closeOrder, purgeBetaOrder } from "../../api";
 import type { SalesOrder } from "../../types";
 
 export type OrderActionsDialogProps = {
@@ -18,20 +18,32 @@ export function OrderActionsDialog({ order, onClose }: OrderActionsDialogProps) 
   const [currentOrder, setCurrentOrder] = useState<SalesOrder | null>(order);
   const [isCloseDialogOpen, setIsCloseDialogOpen] = useState(false);
   const [closeReason, setCloseReason] = useState("");
+  const [isPurgeDialogOpen, setIsPurgeDialogOpen] = useState(false);
 
   useEffect(() => {
     setCurrentOrder(order);
     setError(null);
     setIsCloseDialogOpen(false);
     setCloseReason("");
+    setIsPurgeDialogOpen(false);
   }, [order]);
 
   const emissionsQuery = useQuery({
     queryKey: ["ventas", "emissions", currentOrder?.id],
-    queryFn: () => listOrderEmissions(currentOrder!.id, { limit: 1 }),
+    queryFn: () => listOrderEmissions(currentOrder!.id, { limit: 100 }),
     enabled: currentOrder !== null,
   });
-  const latestEmission = emissionsQuery.data?.items?.[0] ?? null;
+  const emissions = emissionsQuery.data?.items ?? [];
+  const latestEmission = emissions[0] ?? null;
+  const hasProductionEmission = emissions.some(
+    (emission) => emission.environment !== "BETA",
+  );
+  const hasBetaEmission = emissions.some((emission) => emission.environment === "BETA");
+  const canPurgeBetaOrder =
+    !hasProductionEmission &&
+    (hasBetaEmission ||
+      (emissions.length === 0 &&
+        (currentOrder?.status === "CANCELLED" || currentOrder?.status === "CLOSED")));
 
   const cancelMut = useMutation({
     mutationFn: (orderId: string) => cancelOrder(orderId),
@@ -55,6 +67,17 @@ export function OrderActionsDialog({ order, onClose }: OrderActionsDialogProps) 
       queryClient.invalidateQueries({ queryKey: ["ventas", "center"] });
     },
     onError: (err) => setError(err instanceof Error ? err.message : "Error al cerrar"),
+  });
+
+  const purgeMut = useMutation({
+    mutationFn: (orderId: string) => purgeBetaOrder(orderId),
+    onSuccess: async () => {
+      setError(null);
+      setIsPurgeDialogOpen(false);
+      await queryClient.invalidateQueries({ queryKey: ["ventas"] });
+      onClose();
+    },
+    onError: (err) => setError(err instanceof Error ? err.message : "Error al eliminar"),
   });
 
   const visibleOrder = currentOrder;
@@ -100,6 +123,29 @@ export function OrderActionsDialog({ order, onClose }: OrderActionsDialogProps) 
               ) : null}
             </div>
           </div>
+
+          {visibleOrder &&
+          (visibleOrder.document_type === "FACTURA" || visibleOrder.document_type === "BOLETA") &&
+          emissionsQuery.isSuccess &&
+          canPurgeBetaOrder ? (
+            <div className="space-y-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3">
+              <p className="text-xs font-medium uppercase tracking-wide text-destructive">Zona de pruebas</p>
+              <p className="text-sm text-muted-foreground">
+                Elimina definitivamente este pedido y todos sus comprobantes BETA.
+              </p>
+              <Button
+                type="button"
+                variant="secondary"
+                className="w-full"
+                onClick={() => {
+                  setError(null);
+                  setIsPurgeDialogOpen(true);
+                }}
+              >
+                Eliminar pedido BETA
+              </Button>
+            </div>
+          ) : null}
 
           {visibleOrder && (visibleOrder.status === "CONFIRMED" || visibleOrder.status === "PARTIAL" || visibleOrder.status === "DISPATCHED") && (visibleOrder.document_type === "FACTURA" || visibleOrder.document_type === "BOLETA") ? (
             <div className="space-y-2">
@@ -159,6 +205,50 @@ export function OrderActionsDialog({ order, onClose }: OrderActionsDialogProps) 
             </div>
           </div>
         </form>
+      </Dialog>
+
+      <Dialog
+        open={isPurgeDialogOpen && visibleOrder !== null}
+        title="Eliminar pedido BETA"
+        description={
+          visibleOrder
+            ? `${visibleOrder.document_full_number ?? visibleOrder.id.slice(0, 8)} · ${visibleOrder.customer?.name ?? "Sin cliente"}`
+            : undefined
+        }
+        onClose={() => {
+          if (!purgeMut.isPending) setIsPurgeDialogOpen(false);
+        }}
+        zIndexClassName="z-[995]"
+        actions={
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={purgeMut.isPending}
+              onClick={() => setIsPurgeDialogOpen(false)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              disabled={purgeMut.isPending}
+              onClick={() => visibleOrder && purgeMut.mutate(visibleOrder.id)}
+            >
+              {purgeMut.isPending ? "Eliminando..." : "Eliminar todo"}
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-3 text-sm">
+          <p>
+            Se eliminará <strong>definitivamente</strong> el pedido, sus ítems, eventos y
+            todos sus comprobantes BETA asociados.
+          </p>
+          <p className="text-muted-foreground">
+            Esta acción no se puede deshacer y libera los correlativos usados.
+          </p>
+          {error ? <p className="text-sm text-destructive">{error}</p> : null}
+        </div>
       </Dialog>
     </>
   );
