@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "../../../../../apps/web/src/lib/react-query";
 import { Button } from "@systutor/shell/ui/button";
 import { Dialog } from "@systutor/shell/ui/dialog";
-import { downloadEmissionZip, getEmissionPreview, getFiscalAnnulmentByOriginal, getFiscalAnnulmentPreview, purgeBetaEmission } from "../api";
+import { downloadEmissionZip, getEmissionPreview, getFiscalAnnulmentByOriginal, getFiscalAnnulmentPreview, purgeBetaEmission, retryEmission } from "../api";
 import { CreditNoteSection } from "./CreditNoteSection";
 import { DebitNoteSection } from "./DebitNoteSection";
 import { FiscalAnnulmentSection } from "./FiscalAnnulmentSection";
@@ -19,7 +19,16 @@ export function EmissionDetailDialog({ emission, onClose }: EmissionDetailDialog
   const queryClient = useQueryClient();
   const [downloadingZip, setDownloadingZip] = useState(false);
   const [purgeError, setPurgeError] = useState<string | null>(null);
+  const [resendError, setResendError] = useState<string | null>(null);
   const [isPurgeConfirmOpen, setIsPurgeConfirmOpen] = useState(false);
+  const resendMutation = useMutation({
+    mutationFn: (emissionId: string) => retryEmission(emissionId),
+    onSuccess: async () => {
+      setResendError(null);
+      await queryClient.invalidateQueries({ queryKey: ["ventas"] });
+    },
+    onError: (cause: Error) => setResendError(cause.message),
+  });
   const purgeMutation = useMutation({
     mutationFn: (emissionId: string) => purgeBetaEmission(emissionId),
     onSuccess: async () => {
@@ -60,6 +69,7 @@ export function EmissionDetailDialog({ emission, onClose }: EmissionDetailDialog
     setIsPreviewOpen(false);
     setIsPurgeConfirmOpen(false);
     setPurgeError(null);
+    setResendError(null);
   }, [emission]);
 
   const handleDownloadZip = async () => {
@@ -113,6 +123,15 @@ export function EmissionDetailDialog({ emission, onClose }: EmissionDetailDialog
                 Anulación fiscal SUNAT
               </Button>
             ) : null}
+            {emission.status === "REJECTED" || emission.status === "ERROR" ? (
+              <Button
+                type="button"
+                disabled={resendMutation.isPending}
+                onClick={() => resendMutation.mutate(emission.id)}
+              >
+                {resendMutation.isPending ? "Reenviando…" : "Reenviar a SUNAT"}
+              </Button>
+            ) : null}
             {emission.cdr_zip_path ? (
               <Button type="button" disabled={downloadingZip} onClick={() => { void handleDownloadZip(); }}>
                 {downloadingZip ? "Descargando…" : "Descargar ZIP"}
@@ -146,6 +165,11 @@ export function EmissionDetailDialog({ emission, onClose }: EmissionDetailDialog
             {purgeError ? (
               <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-destructive">
                 {purgeError}
+              </div>
+            ) : null}
+            {resendError ? (
+              <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-destructive">
+                {resendError}
               </div>
             ) : null}
             {fiscalAnnulment ? (

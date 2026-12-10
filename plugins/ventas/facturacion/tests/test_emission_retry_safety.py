@@ -51,6 +51,24 @@ def test_unknown_retry_is_rejected_without_mutation_or_adapter_call(monkeypatch)
     assert db.flush_calls == 0
 
 
+def test_rejected_retry_reaches_adapter_once(monkeypatch):
+    emission = _emission("REJECTED")
+    db = FakeSession(emission)
+    calls = []
+
+    def emit(payload):
+        calls.append(payload)
+        return {"success": True, "status": "accepted"}
+
+    monkeypatch.setattr(adapter_client, "emit_document", emit)
+
+    result = emissions.retry_emission(db, tenant_id="tenant-1", emission_id=emission.id)
+
+    assert result.status == "ACCEPTED"
+    assert result.attempt_count == 3
+    assert len(calls) == 1
+
+
 def test_error_retry_still_reaches_adapter_once(monkeypatch):
     emission = _emission("ERROR")
     db = FakeSession(emission)

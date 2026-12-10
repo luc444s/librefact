@@ -55,6 +55,16 @@ export function EmitSunatButton({ orderId, documentType, latestEmission }: EmitS
         {latestEmission?.sunat_error_message && (
           <p className="text-xs text-destructive">{latestEmission.sunat_error_message}</p>
         )}
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={() => latestEmission && retryMut.mutate(latestEmission.id)}
+          disabled={retryMut.isPending}
+        >
+          {retryMut.isPending ? "Reenviando..." : "Reenviar a SUNAT"}
+        </Button>
+        {error && <p className="text-xs text-destructive">{error}</p>}
       </div>
     );
   }

@@ -367,7 +367,7 @@ def retry_emission(db: Session, *, tenant_id: str, emission_id: str) -> FiscalEm
     )
     if emission is None:
         raise ValueError("Emisión no encontrada")
-    if emission.status != "ERROR":
+    if emission.status not in ("ERROR", "REJECTED"):
         raise ValueError(f"No se puede reintentar una emisión en estado {emission.status}")
 
     existing_sending = db.scalar(
