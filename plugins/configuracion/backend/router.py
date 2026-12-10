@@ -17,6 +17,7 @@ from plugins.configuracion.backend.certificate_models import ConfigSunatCertific
 from plugins.configuracion.backend.fiscal_environment import (
     consult_endpoint_for,
     endpoint_for,
+    endpoints_by_environment,
     get_fiscal_environment,
     set_fiscal_environment,
 )
@@ -24,6 +25,7 @@ from plugins.configuracion.backend.schemas import (
     DocumentSeriesCreateRequest,
     DocumentSeriesRead,
     DocumentSeriesUpdateRequest,
+    FiscalEnvironmentEndpoints,
     FiscalEnvironmentRead,
     FiscalEnvironmentWrite,
 )
@@ -57,6 +59,10 @@ def _fiscal_read(db: Session, tenant_id: str) -> FiscalEnvironmentRead:
         environment=row.environment,
         endpoint=endpoint_for(row.environment),
         consult_endpoint=consult_endpoint_for(row.environment),
+        endpoints={
+            name: FiscalEnvironmentEndpoints(**values)
+            for name, values in endpoints_by_environment().items()
+        },
         production_allowed=os.getenv("LIBREFACT_ALLOW_PRODUCTION") == "1",
         production_confirmed_at=row.production_confirmed_at,
         certificate_configured=certificate is not None,

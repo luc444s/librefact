@@ -76,3 +76,14 @@ def consult_endpoint_for(environment: str) -> str:
         if environment == "PRODUCTION"
         else BETA_CONSULT_ENDPOINT
     )
+
+
+def endpoints_for(environment: str) -> dict[str, str]:
+    return {
+        "emission": endpoint_for(environment),
+        "consult": consult_endpoint_for(environment),
+    }
+
+
+def endpoints_by_environment() -> dict[str, dict[str, str]]:
+    return {value: endpoints_for(value) for value in FISCAL_ENVIRONMENTS}

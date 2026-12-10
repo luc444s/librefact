@@ -53,10 +53,16 @@ export type CertificateImportPayload = {
 
 export type GreCredentialEnvironment = "BETA" | "PRODUCTION";
 
+export type FiscalEnvironmentEndpoints = {
+  emission: string;
+  consult: string;
+};
+
 export type FiscalEnvironment = {
   environment: GreCredentialEnvironment;
   endpoint: string;
   consult_endpoint: string;
+  endpoints: Record<GreCredentialEnvironment, FiscalEnvironmentEndpoints>;
   production_allowed: boolean;
   production_confirmed_at: string | null;
   certificate_configured: boolean;

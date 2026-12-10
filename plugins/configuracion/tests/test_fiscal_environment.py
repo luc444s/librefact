@@ -9,6 +9,7 @@ from plugins.configuracion.backend.fiscal_environment import (
     PRODUCTION_ENDPOINT,
     consult_endpoint_for,
     endpoint_for,
+    endpoints_by_environment,
     set_fiscal_environment,
 )
 
@@ -21,6 +22,15 @@ def test_endpoint_is_determined_by_canonical_value():
 def test_consult_endpoint_is_determined_by_canonical_value():
     assert consult_endpoint_for("BETA") == BETA_CONSULT_ENDPOINT
     assert consult_endpoint_for("PRODUCTION") == PRODUCTION_CONSULT_ENDPOINT
+
+
+def test_endpoints_by_environment_exposes_both():
+    pairs = endpoints_by_environment()
+    assert pairs["BETA"] == {"emission": BETA_ENDPOINT, "consult": BETA_CONSULT_ENDPOINT}
+    assert pairs["PRODUCTION"] == {
+        "emission": PRODUCTION_ENDPOINT,
+        "consult": PRODUCTION_CONSULT_ENDPOINT,
+    }
 
 
 def test_production_requires_human_confirmation(monkeypatch):
