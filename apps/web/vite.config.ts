@@ -51,8 +51,6 @@ const BARE_DEP_ALIASES = [
   "tailwind-merge",
   "sonner",
   "zustand",
-  "@monaco-editor/react",
-  "monaco-editor",
   "@react-pdf-viewer/core",
   "@zxing/browser",
   "jspdf",

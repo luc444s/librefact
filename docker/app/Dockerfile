@@ -4,11 +4,12 @@ FROM node:20-alpine AS frontend
 
 WORKDIR /src
 
+COPY apps/web/package.json apps/web/package-lock.json /src/apps/web/
+RUN --mount=type=cache,target=/root/.npm cd apps/web && npm ci --no-audit --no-fund
+
 COPY apps/web /src/apps/web
 COPY plugins /src/plugins
 COPY vendor /src/vendor
-
-RUN cd apps/web && npm ci --no-audit --no-fund
 
 ARG VITE_API_BASE_URL=""
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL

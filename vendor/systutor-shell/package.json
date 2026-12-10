@@ -16,10 +16,8 @@
     "react-dom": "^18.3.0 || ^19.0.0"
   },
   "peerDependenciesMeta": {
-    "@monaco-editor/react": { "optional": true },
     "@react-pdf-viewer/core": { "optional": true },
     "leaflet": { "optional": true },
-    "monaco-editor": { "optional": true },
     "pdfjs-dist": { "optional": true },
     "react-leaflet": { "optional": true },
     "react-router-dom": { "optional": true },
