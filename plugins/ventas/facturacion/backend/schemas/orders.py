@@ -15,6 +15,7 @@ class FiscalEmissionRead(BaseModel):
     document_series: str
     document_number: int
     status: Literal["PENDING", "SENDING", "ACCEPTED", "REJECTED", "ERROR", "UNKNOWN"]
+    environment: str | None
     total: float = 0
     sunat_code: str | None
     sunat_description: str | None

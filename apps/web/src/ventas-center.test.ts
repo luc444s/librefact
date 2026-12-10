@@ -61,6 +61,7 @@ function makeEmission(
     document_series: "F001",
     document_number: 123,
     status: "ACCEPTED",
+    environment: null,
     sunat_code: null,
     sunat_description: null,
     sunat_notes: null,

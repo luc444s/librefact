@@ -4,10 +4,14 @@ import base64
 import hashlib
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 from systutor.api.deps import get_db_session
-from systutor.kernel.auth.dependencies import get_current_tenant_context, require_permission
+from systutor.kernel.audit.service import record_audit
+from systutor.kernel.auth.dependencies import (
+    get_current_tenant_context,
+    require_permission,
+)
 
 from plugins.ventas.facturacion.backend.schemas import (
     FiscalDocumentPreviewRead,
@@ -15,7 +19,11 @@ from plugins.ventas.facturacion.backend.schemas import (
     FiscalEmissionRead,
     RetryEmissionRequest,
 )
-from plugins.ventas.facturacion.backend.services import document_preview, emissions
+from plugins.ventas.facturacion.backend.services import (
+    document_preview,
+    emission_purge,
+    emissions,
+)
 
 router = APIRouter(prefix="/emissions", tags=["ventas-emisiones"])
 
@@ -144,3 +152,39 @@ def retry_emission_endpoint(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     db.commit()
     return FiscalEmissionRead.model_validate(emission)
+
+
+@router.delete("/{emission_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[REQUIRE_EMISSION_MANAGE])
+def purge_emission_endpoint(
+    emission_id: str,
+    request: Request,
+    db: Session = DB_SESSION,
+    tenant_context=Depends(get_current_tenant_context),
+) -> None:
+    try:
+        summary = emission_purge.purge_beta_emission(
+            db, tenant_id=tenant_context.current_tenant_id, emission_id=emission_id
+        )
+    except LookupError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except emission_purge.EmissionPurgeError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    record_audit(
+        db,
+        tenant_id=tenant_context.current_tenant_id,
+        branch_id=tenant_context.current_branch_id,
+        actor_user_id=tenant_context.current_user_id,
+        actor_type="user",
+        module="ventas.facturacion",
+        action="EMISSION_BETA_PURGED",
+        entity_type="FiscalEmission",
+        entity_id=emission_id,
+        result="success",
+        correlation_id=getattr(request.state, "correlation_id", None),
+        request_id=getattr(request.state, "request_id", None),
+        details=summary,
+        validate_scope=False,
+    )
+    db.commit()

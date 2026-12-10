@@ -19,6 +19,7 @@ export type FiscalEmission = {
   document_series: string;
   document_number: number;
   status: FiscalEmissionStatus;
+  environment: string | null;
   total?: number;
   sunat_code: string | null;
   sunat_description: string | null;
@@ -334,6 +335,12 @@ export function listEmissions(params: Record<string, unknown> = {}) {
 
 export function getEmission(id: string) {
   return apiRequest<FiscalEmission>(`${EMISSIONS_BASE}/${id}`);
+}
+
+export async function purgeBetaEmission(id: string): Promise<void> {
+  await apiRequest<void>(`${EMISSIONS_BASE}/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
 }
 
 export function getEmissionPreview(id: string) {

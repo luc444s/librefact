@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { useQuery } from "../../../../../apps/web/src/lib/react-query";
+import { useMutation, useQuery, useQueryClient } from "../../../../../apps/web/src/lib/react-query";
 import { Button } from "@systutor/shell/ui/button";
 import { Dialog } from "@systutor/shell/ui/dialog";
-import { downloadEmissionZip, getEmissionPreview, getFiscalAnnulmentByOriginal, getFiscalAnnulmentPreview } from "../api";
+import { downloadEmissionZip, getEmissionPreview, getFiscalAnnulmentByOriginal, getFiscalAnnulmentPreview, purgeBetaEmission } from "../api";
 import { CreditNoteSection } from "./CreditNoteSection";
 import { DebitNoteSection } from "./DebitNoteSection";
 import { FiscalAnnulmentSection } from "./FiscalAnnulmentSection";
@@ -16,7 +16,18 @@ export type EmissionDetailDialogProps = {
 };
 
 export function EmissionDetailDialog({ emission, onClose }: EmissionDetailDialogProps) {
+  const queryClient = useQueryClient();
   const [downloadingZip, setDownloadingZip] = useState(false);
+  const [purgeError, setPurgeError] = useState<string | null>(null);
+  const purgeMutation = useMutation({
+    mutationFn: (emissionId: string) => purgeBetaEmission(emissionId),
+    onSuccess: async () => {
+      setPurgeError(null);
+      await queryClient.invalidateQueries({ queryKey: ["ventas"] });
+      onClose();
+    },
+    onError: (cause: Error) => setPurgeError(cause.message),
+  });
   const [isCreditNoteOpen, setIsCreditNoteOpen] = useState(false);
   const [isDebitNoteOpen, setIsDebitNoteOpen] = useState(false);
   const [isAnnulmentOpen, setIsAnnulmentOpen] = useState(false);
@@ -45,6 +56,7 @@ export function EmissionDetailDialog({ emission, onClose }: EmissionDetailDialog
     setIsAnnulmentOpen(false);
     setIsAnnulmentPreviewOpen(false);
     setIsPreviewOpen(false);
+    setPurgeError(null);
   }, [emission]);
 
   const handleDownloadZip = async () => {
@@ -62,6 +74,19 @@ export function EmissionDetailDialog({ emission, onClose }: EmissionDetailDialog
     } finally {
       setDownloadingZip(false);
     }
+  };
+
+  const handlePurge = () => {
+    if (!emission) return;
+    const identity = `${emission.document_series}-${emission.document_number}`;
+    const first = window.confirm(
+      `Se eliminará DEFINITIVAMENTE el comprobante BETA ${identity}, sus ítems, notas y anulaciones asociadas. Esta acción no se puede deshacer.`,
+    );
+    if (!first) return;
+    const second = window.confirm(
+      `¿Confirmas la eliminación absoluta de ${identity} para liberar ese correlativo?`,
+    );
+    if (second) purgeMutation.mutate(emission.id);
   };
 
   return (
@@ -100,6 +125,16 @@ export function EmissionDetailDialog({ emission, onClose }: EmissionDetailDialog
             <Button type="button" variant="secondary" onClick={() => setIsPreviewOpen(true)}>
               {emission.document_type === "BOLETA" ? "Mostrar boleta" : "Mostrar factura"}
             </Button>
+            {emission.environment === "BETA" ? (
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={purgeMutation.isPending}
+                onClick={handlePurge}
+              >
+                {purgeMutation.isPending ? "Eliminando…" : "Eliminar BETA"}
+              </Button>
+            ) : null}
           </div>
         ) : undefined}
       >
@@ -109,6 +144,14 @@ export function EmissionDetailDialog({ emission, onClose }: EmissionDetailDialog
               <span className="font-medium">Estado:</span>
               <FiscalStatusBadge status={emission.status} />
             </div>
+            {emission.environment ? (
+              <div><span className="font-medium">Ambiente:</span> {emission.environment}</div>
+            ) : null}
+            {purgeError ? (
+              <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-destructive">
+                {purgeError}
+              </div>
+            ) : null}
             {fiscalAnnulment ? (
               <div
                 className={
