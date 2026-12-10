@@ -31,6 +31,8 @@ export type FiscalEmission = {
   cdr_zip_path: string | null;
   cdr_zip_hash: string | null;
   cdr_zip_size: number | null;
+  cdr_response_code: string | null;
+  cdr_description: string | null;
   attempt_count: number;
   last_attempt_at: string | null;
   created_at: string;

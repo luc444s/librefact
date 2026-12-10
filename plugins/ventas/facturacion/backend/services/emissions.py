@@ -223,6 +223,9 @@ def _store_cdr_zip(cdr_zip_base64: str, payload: dict) -> dict:
 
 
 def _apply_adapter_result(emission: FiscalEmission, payload: dict, result: dict) -> None:
+    # A new attempt supersedes any error left by a previous rejection.
+    emission.sunat_error_code = None
+    emission.sunat_error_message = None
     if result.get("xml_filename"):
         emission.xml_filename = result["xml_filename"]
     if result.get("xml_signed_hash"):

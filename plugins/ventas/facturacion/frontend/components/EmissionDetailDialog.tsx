@@ -229,16 +229,22 @@ export function EmissionDetailDialog({ emission, onClose }: EmissionDetailDialog
                 </div>
               </div>
             ) : null}
+            {emission.cdr_response_code && (
+              <div><span className="font-medium">Código CDR:</span> {emission.cdr_response_code}</div>
+            )}
+            {emission.cdr_description && (
+              <div><span className="font-medium">Descripción CDR:</span> {emission.cdr_description}</div>
+            )}
             {emission.sunat_code && (
               <div><span className="font-medium">Código SUNAT:</span> {emission.sunat_code}</div>
             )}
             {emission.sunat_description && (
               <div><span className="font-medium">Descripción SUNAT:</span> {emission.sunat_description}</div>
             )}
-            {emission.sunat_error_code && (
+            {emission.status !== "ACCEPTED" && emission.sunat_error_code && (
               <div><span className="font-medium">Error código:</span> {emission.sunat_error_code}</div>
             )}
-            {emission.sunat_error_message && (
+            {emission.status !== "ACCEPTED" && emission.sunat_error_message && (
               <div><span className="font-medium">Error mensaje:</span> {emission.sunat_error_message}</div>
             )}
             {emission.xml_signed_hash && (

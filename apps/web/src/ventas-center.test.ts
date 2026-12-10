@@ -72,6 +72,8 @@ function makeEmission(
     cdr_zip_path: null,
     cdr_zip_hash: null,
     cdr_zip_size: null,
+    cdr_response_code: null,
+    cdr_description: null,
     attempt_count: 1,
     last_attempt_at: null,
     created_at: "2026-12-01T10:00:00Z",

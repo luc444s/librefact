@@ -69,6 +69,24 @@ def test_rejected_retry_reaches_adapter_once(monkeypatch):
     assert len(calls) == 1
 
 
+def test_successful_resend_clears_previous_error(monkeypatch):
+    emission = _emission("REJECTED")
+    emission.sunat_error_code = "0110"
+    emission.sunat_error_message = "No se pudo obtener la informacion del tipo de usuario"
+    db = FakeSession(emission)
+    monkeypatch.setattr(
+        adapter_client,
+        "emit_document",
+        lambda _payload: {"success": True, "status": "accepted"},
+    )
+
+    result = emissions.retry_emission(db, tenant_id="tenant-1", emission_id=emission.id)
+
+    assert result.status == "ACCEPTED"
+    assert result.sunat_error_code is None
+    assert result.sunat_error_message is None
+
+
 def test_error_retry_still_reaches_adapter_once(monkeypatch):
     emission = _emission("ERROR")
     db = FakeSession(emission)
