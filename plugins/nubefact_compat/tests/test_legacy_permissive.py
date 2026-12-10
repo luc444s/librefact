@@ -31,15 +31,21 @@ def test_legacy_permissive_coerces_shape_and_preserves_external_identity():
     assert value["campo_desconocido"] == "se conserva"
 
 
-def test_strict_profile_remains_the_default_and_rejects_legacy_series():
+def test_explicit_strict_profile_rejects_legacy_series():
     strict_shape = copy.deepcopy(LEGACY)
     strict_shape["fecha_de_emision"] = "09-12-2026"
     strict_shape["enviar_automaticamente_a_la_sunat"] = "false"
     strict_shape["items"] = [{"descripcion": "ITEM", "cantidad": "1", "total": "2"}]
     with pytest.raises(ContractError, match="serie debe tener cuatro caracteres"):
-        normalize(strict_shape)
-    with pytest.raises(ContractError, match="serie debe tener cuatro caracteres"):
         normalize(strict_shape, profile="strict")
+
+
+def test_integrations_default_to_legacy_profile():
+    from plugins.nubefact_compat.backend.models import NubefactIntegration
+    from plugins.nubefact_compat.backend.router import CredentialCreate
+
+    assert NubefactIntegration.__table__.c.compat_mode.default.arg == "legacy_permissive"
+    assert CredentialCreate(issuer_ruc="20123456789").compat_mode == "legacy_permissive"
 
 
 @pytest.mark.parametrize("raw,expected", [("", False), (None, False), ("0", False), ("1", True), ("S", True), ("N", False)])

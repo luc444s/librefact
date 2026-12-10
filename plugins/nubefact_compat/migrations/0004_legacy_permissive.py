@@ -6,7 +6,7 @@ down_revision = "0003"
 
 def upgrade(db) -> None:
     bind = db.connection()
-    bind.execute(text("ALTER TABLE nubefact_integrations ADD COLUMN IF NOT EXISTS compat_mode VARCHAR(24) NOT NULL DEFAULT 'strict'"))
+    bind.execute(text("ALTER TABLE nubefact_integrations ADD COLUMN IF NOT EXISTS compat_mode VARCHAR(24) NOT NULL DEFAULT 'legacy_permissive'"))
     bind.execute(text("""CREATE TABLE IF NOT EXISTS nubefact_series_aliases (
         id VARCHAR(36) PRIMARY KEY,
         integration_id VARCHAR(36) NOT NULL REFERENCES nubefact_integrations(id),

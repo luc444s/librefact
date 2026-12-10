@@ -109,7 +109,7 @@ class CredentialCreate(BaseModel):
     environment: str | None = Field(default=None, pattern=r"^(BETA|PRODUCTION)$")
     label: str | None = Field(default=None, max_length=100)
     rate_limit_per_minute: int = Field(default=60, ge=1, le=10000)
-    compat_mode: str = Field(default="strict", pattern=r"^(strict|legacy_permissive)$")
+    compat_mode: str = Field(default="legacy_permissive", pattern=r"^(strict|legacy_permissive)$")
 
 
 @admin_router.get("", dependencies=[Depends(require_permission("nubefact_compat.credentials.manage"))])
