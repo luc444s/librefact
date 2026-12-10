@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "../../../../apps/web/src/lib/react-query";
 import { Alert } from "@systutor/shell/ui/alert";
 import { Button } from "@systutor/shell/ui/button";
+import { Dialog } from "@systutor/shell/ui/dialog";
 import { Input } from "@systutor/shell/ui/input";
 
 import {
@@ -26,6 +27,7 @@ export function NubefactCompatibleSettings() {
   const [newToken, setNewToken] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const [page, setPage] = useState(1);
 
   const credentialsQuery = useQuery({
@@ -71,6 +73,7 @@ export function NubefactCompatibleSettings() {
     onSuccess: async () => {
       setError(null);
       setNewToken(null);
+      setIsDeleteConfirmOpen(false);
       setPage(1);
       await queryClient.invalidateQueries({ queryKey: ["configuracion", "nubefact-compatible"] });
     },
@@ -105,11 +108,8 @@ export function NubefactCompatibleSettings() {
   }
 
   function removeIntegration() {
-    if (!window.confirm("¿Eliminar esta integración y todos sus tokens? Esta acción no se puede deshacer.")) {
-      return;
-    }
     setError(null);
-    deleteMutation.mutate();
+    setIsDeleteConfirmOpen(true);
   }
 
   async function copy(name: string, value: string) {
@@ -282,6 +282,41 @@ export function NubefactCompatibleSettings() {
           ) : null}
         </section>
       ) : null}
+
+      <Dialog
+        open={isDeleteConfirmOpen}
+        title="Eliminar integración Nubefact-compatible"
+        description="Se eliminarán la integración y todos sus tokens."
+        onClose={() => {
+          if (!deleteMutation.isPending) setIsDeleteConfirmOpen(false);
+        }}
+        maxWidthClassName="max-w-xl"
+        actions={
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={deleteMutation.isPending}
+              onClick={() => setIsDeleteConfirmOpen(false)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              disabled={deleteMutation.isPending}
+              onClick={() => deleteMutation.mutate()}
+            >
+              {deleteMutation.isPending ? "Eliminando…" : "Eliminar integración"}
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-sm">
+          Esta acción no se puede deshacer. Los sistemas externos dejarán de poder
+          autenticarse con esta integración.
+        </p>
+        {error ? <Alert title="API Nubefact-compatible">{error}</Alert> : null}
+      </Dialog>
     </div>
   );
 }

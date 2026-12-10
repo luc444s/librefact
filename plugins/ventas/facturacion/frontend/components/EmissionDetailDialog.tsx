@@ -19,10 +19,12 @@ export function EmissionDetailDialog({ emission, onClose }: EmissionDetailDialog
   const queryClient = useQueryClient();
   const [downloadingZip, setDownloadingZip] = useState(false);
   const [purgeError, setPurgeError] = useState<string | null>(null);
+  const [isPurgeConfirmOpen, setIsPurgeConfirmOpen] = useState(false);
   const purgeMutation = useMutation({
     mutationFn: (emissionId: string) => purgeBetaEmission(emissionId),
     onSuccess: async () => {
       setPurgeError(null);
+      setIsPurgeConfirmOpen(false);
       await queryClient.invalidateQueries({ queryKey: ["ventas"] });
       onClose();
     },
@@ -56,6 +58,7 @@ export function EmissionDetailDialog({ emission, onClose }: EmissionDetailDialog
     setIsAnnulmentOpen(false);
     setIsAnnulmentPreviewOpen(false);
     setIsPreviewOpen(false);
+    setIsPurgeConfirmOpen(false);
     setPurgeError(null);
   }, [emission]);
 
@@ -78,15 +81,8 @@ export function EmissionDetailDialog({ emission, onClose }: EmissionDetailDialog
 
   const handlePurge = () => {
     if (!emission) return;
-    const identity = `${emission.document_series}-${emission.document_number}`;
-    const first = window.confirm(
-      `Se eliminará DEFINITIVAMENTE el comprobante BETA ${identity}, sus ítems, notas y anulaciones asociadas. Esta acción no se puede deshacer.`,
-    );
-    if (!first) return;
-    const second = window.confirm(
-      `¿Confirmas la eliminación absoluta de ${identity} para liberar ese correlativo?`,
-    );
-    if (second) purgeMutation.mutate(emission.id);
+    setPurgeError(null);
+    setIsPurgeConfirmOpen(true);
   };
 
   return (
@@ -234,6 +230,59 @@ export function EmissionDetailDialog({ emission, onClose }: EmissionDetailDialog
             <div><span className="font-medium">Creado:</span> {new Date(emission.created_at).toLocaleString()}</div>
           </div>
         )}
+      </Dialog>
+
+      <Dialog
+        open={isPurgeConfirmOpen && emission !== null}
+        title="Eliminar comprobante BETA"
+        description={
+          emission
+            ? `${emission.document_type} ${emission.document_series}-${emission.document_number}`
+            : undefined
+        }
+        onClose={() => {
+          if (!purgeMutation.isPending) setIsPurgeConfirmOpen(false);
+        }}
+        maxWidthClassName="max-w-xl"
+        zIndexClassName="fiscal-dialog-overlay"
+        actions={
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={purgeMutation.isPending}
+              onClick={() => setIsPurgeConfirmOpen(false)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              disabled={purgeMutation.isPending}
+              onClick={() => emission && purgeMutation.mutate(emission.id)}
+            >
+              {purgeMutation.isPending ? "Eliminando…" : "Eliminar definitivamente"}
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-3 text-sm">
+          <p>
+            Se eliminará <strong>definitivamente</strong> el comprobante BETA{" "}
+            <strong>
+              {emission ? `${emission.document_series}-${emission.document_number}` : ""}
+            </strong>
+            , sus ítems, notas de crédito/débito y anulaciones asociadas.
+          </p>
+          <p className="text-muted-foreground">
+            Esta acción no se puede deshacer y libera el correlativo para poder emitirlo
+            nuevamente en otro entorno.
+          </p>
+          {purgeError ? (
+            <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-destructive">
+              {purgeError}
+            </div>
+          ) : null}
+        </div>
       </Dialog>
 
       <Dialog
