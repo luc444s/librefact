@@ -228,8 +228,8 @@ export function CentroVentasPage() {
   const [activeGreId, setActiveGreId] = useState<string | null>(null);
   const [isGreNewOpen, setIsGreNewOpen] = useState(false);
   const [viewMode, setViewMode] = useState<FeedViewMode>(() => {
-    if (typeof window === "undefined") return "cards";
-    return window.localStorage.getItem("systutor:dynamic-feed-view") === "list" ? "list" : "cards";
+    if (typeof window === "undefined") return "list";
+    return window.localStorage.getItem("systutor:dynamic-feed-view") === "cards" ? "cards" : "list";
   });
 
   const requestedTab = searchParams.get("tab");

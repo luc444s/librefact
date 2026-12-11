@@ -1,4 +1,4 @@
-import { getApiBaseUrl, getAuthToken } from "./client";
+import { AUTH_UNAUTHORIZED_EVENT, getApiBaseUrl, getAuthToken } from "./client";
 
 export const REALTIME_EVENTS_PATH = "/api/v1/core/realtime/events";
 
@@ -10,7 +10,7 @@ export type SystutorRealtimeEvent = {
 };
 
 export type SubscribeRealtimeOptions = {
-  topic: string;
+  topic?: string;
   onEvent: (event: SystutorRealtimeEvent) => void;
   onOpen?: () => void;
 };
@@ -54,11 +54,21 @@ export function subscribeSystutorEvents({
     while (!stopped) {
       try {
         const token = getAuthToken();
-        const url = `${getApiBaseUrl()}${REALTIME_EVENTS_PATH}?topic=${encodeURIComponent(topic)}`;
+        const query = topic ? `?topic=${encodeURIComponent(topic)}` : "";
+        const url = `${getApiBaseUrl()}${REALTIME_EVENTS_PATH}${query}`;
         const response = await fetch(url, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
           signal: controller.signal,
         });
+        if (response.status === 401 || response.status === 403) {
+          // An expired/invalid token must not loop forever: clear the session
+          // once and stop reconnecting with the same credentials.
+          stopped = true;
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(new CustomEvent(AUTH_UNAUTHORIZED_EVENT));
+          }
+          break;
+        }
         if (!response.ok || !response.body) {
           await wait(RECONNECT_DELAY_MS);
           continue;

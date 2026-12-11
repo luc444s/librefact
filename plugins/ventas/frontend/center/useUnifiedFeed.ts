@@ -14,6 +14,36 @@ import { normalizeUnifiedFeed, type UnifiedDoc } from "./feed";
 
 const FEED_LIMIT = 200;
 
+const FEED_QUERY_KEYS: string[][] = [
+  ["ventas", "orders"],
+  ["ventas", "emissions"],
+  ["ventas", "credit-notes"],
+  ["ventas", "debit-notes"],
+  ["fiscal-annulments"],
+  ["gre", "despatches"],
+];
+
+const TOPIC_QUERY_KEYS: Record<string, string[][]> = {
+  "fiscal.emissions": [
+    ["ventas", "orders"],
+    ["ventas", "emissions"],
+  ],
+  "fiscal.annulments": [
+    ["fiscal-annulments"],
+    ["fiscal-annulment"],
+    ["ventas", "emissions"],
+  ],
+  "fiscal.credit-notes": [
+    ["ventas", "credit-notes"],
+    ["ventas", "emissions"],
+  ],
+  "fiscal.debit-notes": [
+    ["ventas", "debit-notes"],
+    ["ventas", "emissions"],
+  ],
+  "gre.despatches": [["gre", "despatches"]],
+};
+
 type UseUnifiedFeedInput = {
   includeGre: boolean;
 };
@@ -54,25 +84,21 @@ export function useUnifiedFeed({ includeGre }: UseUnifiedFeedInput): UseUnifiedF
   });
 
   // LISTEN/NOTIFY via SSE: no polling. The backend emits only after commit.
-  useEffect(
-    () =>
-      subscribeSystutorEvents({
-        topic: "fiscal.annulments",
-        onOpen: () => {
-          void queryClient.invalidateQueries({
-            queryKey: ["fiscal-annulments", "list"],
-          });
-          void queryClient.invalidateQueries({ queryKey: ["fiscal-annulment"] });
-        },
-        onEvent: () => {
-          void queryClient.invalidateQueries({
-            queryKey: ["fiscal-annulments", "list"],
-          });
-          void queryClient.invalidateQueries({ queryKey: ["fiscal-annulment"] });
-        },
-      }),
-    [queryClient],
-  );
+  // One tenant-scoped stream receives every topic; no topic filter is applied.
+  useEffect(() => {
+    const invalidate = (keys: string[][]) => {
+      for (const queryKey of keys) {
+        void queryClient.invalidateQueries({ queryKey });
+      }
+    };
+    return subscribeSystutorEvents({
+      onOpen: () => invalidate(FEED_QUERY_KEYS),
+      onEvent: (event) => {
+        const keys = TOPIC_QUERY_KEYS[event.topic];
+        if (keys) invalidate(keys);
+      },
+    });
+  }, [queryClient]);
 
   const despatchesQuery = useQuery({
     queryKey: ["gre", "despatches", { center: true }],

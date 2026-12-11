@@ -21,6 +21,7 @@ from plugins.ventas.facturacion.backend.models import FiscalEmission
 from plugins.ventas.facturacion.backend.services import (
     adapter_client,
     emission_items,
+    events,
     sales_mapper,
 )
 
@@ -297,6 +298,26 @@ def _commit_outcome(db: Session) -> None:
         db.flush()
 
 
+def _notify_change(db: Session, emission: FiscalEmission) -> None:
+    """Queue a tenant-scoped emission event before the surrounding commit.
+
+    Legacy unit doubles do not model a Notify-capable session; production
+    sessions do and must publish within the transaction being committed.
+    """
+    if not hasattr(db, "execute"):
+        return
+    events.notify_emission_change(
+        db,
+        tenant_id=emission.tenant_id,
+        emission_id=emission.id,
+        order_id=getattr(emission, "order_id", ""),
+        status=emission.status,
+        document_type=getattr(emission, "document_type", None),
+        document_series=getattr(emission, "document_series", None),
+        document_number=getattr(emission, "document_number", None),
+    )
+
+
 def _validate_can_emit(db: Session, *, order: SalesOrder) -> None:
     if order.document_type not in EMITABLE_DOC_TYPES:
         raise ValueError(f"Tipo de documento {order.document_type} no emitable por SUNAT")
@@ -351,11 +372,13 @@ def emit_order(db: Session, *, tenant_id: str, order_id: str) -> FiscalEmission:
         )
         emission.sunat_error_message = str(exc)
         _enqueue_if_unknown(db, emission)
+        _notify_change(db, emission)
         _commit_outcome(db)
         return emission
 
     _apply_adapter_result(emission, payload, result)
     _enqueue_if_unknown(db, emission)
+    _notify_change(db, emission)
 
     db.flush()
     return emission
@@ -391,6 +414,7 @@ def retry_emission(db: Session, *, tenant_id: str, emission_id: str) -> FiscalEm
     if not emission.request_payload:
         emission.status = "ERROR"
         emission.sunat_error_message = "No hay payload guardado para reintentar"
+        _notify_change(db, emission)
         db.flush()
         return emission
 
@@ -407,11 +431,13 @@ def retry_emission(db: Session, *, tenant_id: str, emission_id: str) -> FiscalEm
         )
         emission.sunat_error_message = str(exc)
         _enqueue_if_unknown(db, emission)
+        _notify_change(db, emission)
         _commit_outcome(db)
         return emission
 
     _apply_adapter_result(emission, payload, result)
     _enqueue_if_unknown(db, emission)
+    _notify_change(db, emission)
 
     db.flush()
     return emission
@@ -436,6 +462,7 @@ def reconcile_emission(db: Session, *, tenant_id: str, emission_id: str) -> Fisc
     elif status == "rejected":
         _apply_adapter_result(emission, payload, result)
     # Missing/not-found/invalid/technical results deliberately preserve UNKNOWN.
+    _notify_change(db, emission)
     db.flush()
     return emission
 
