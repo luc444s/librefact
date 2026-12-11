@@ -88,6 +88,22 @@ leerlos), configura `DOCKER_UID`/`DOCKER_GID` en `.env` con el UID/GID de tu
 usuario (`id -u` / `id -g`). El entrypoint de `greenter-adapter` ajusta el
 owner de `./secrets/gre` y `./secrets/sunat` al arrancar y periódicamente.
 
+## Redeploy sin dejar el worker parado
+
+Un redeploy que solo recrea `app` puede dejar `sunat-worker` detenido hasta
+reiniciarlo a mano. El worker no falla: queda sin arrancar.
+
+Incluye siempre el worker en el redeploy, o recrea el stack completo:
+
+```bash
+docker compose up -d --build
+# o, si solo tocas app/adapter:
+docker compose up -d --build --force-recreate app greenter-adapter sunat-worker
+```
+
+`sunat-worker` declara `depends_on.app.restart: true`, por lo que Compose
+también lo reinicia cuando `app` se recrea dentro de la misma operación.
+
 ## Comandos útiles
 
 ```bash
