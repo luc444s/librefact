@@ -1,3 +1,12 @@
+def test_root_health_alias(client) -> None:
+    response = client.get("/health")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["status"] == "ok"
+    assert payload["service"] == "api"
+
+
 def test_legacy_health_alias(client) -> None:
     response = client.get("/api/v1/system/health/live")
 

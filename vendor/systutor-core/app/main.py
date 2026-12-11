@@ -1,4 +1,4 @@
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from systutor.api.v1.core import router as core_router
@@ -44,6 +44,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api_router.include_router(core_router)
     api_router.include_router(system_router)
     app.include_router(api_router, prefix=effective_settings.api_prefix)
+
+    @app.get("/health", include_in_schema=False)
+    async def root_health(request: Request) -> dict[str, str]:
+        # Alias de liveness sin prefijo para probes locales/legacy que
+        # consultan GET /health directamente contra el puerto de la API.
+        active_settings: Settings = request.app.state.settings
+        return {
+            "status": "ok",
+            "service": "api",
+            "version": active_settings.version,
+            "env": active_settings.env,
+        }
+
     register_exception_handlers(app)
     return app
 

@@ -7,7 +7,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 # Liveness probes must never be rejected by the limiter: if they queue
 # behind business requests, health checks time out and load balancers
 # mark a still-healthy process as dead.
-_EXEMPT_SUFFIXES = ("/system/health", "/system/health/live")
+_EXEMPT_SUFFIXES = ("/health", "/system/health", "/system/health/live")
 
 
 class ConcurrencyLimitMiddleware:
