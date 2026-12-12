@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -171,6 +172,13 @@ class DespatchRead(BaseModel):
     has_cdr: bool
     created_at: datetime
     updated_at: datetime
+
+
+class GrePreviewRead(BaseModel):
+    """Read-only view of a GRE: persisted document plus its internal snapshot."""
+
+    document: DespatchRead
+    guide: dict[str, Any]
 
 
 class ArtifactRead(BaseModel):

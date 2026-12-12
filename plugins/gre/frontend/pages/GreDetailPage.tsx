@@ -6,6 +6,7 @@ import { useAuthStore } from "../../../../apps/web/src/features/auth/store";
 import { Alert } from "@systutor/shell/ui/alert";
 import { Button } from "@systutor/shell/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@systutor/shell/ui/card";
+import { Dialog } from "@systutor/shell/ui/dialog";
 import { EmptyState } from "@systutor/shell/ui/empty-state";
 import { Skeleton } from "@systutor/shell/ui/skeleton";
 import { TraceabilityTimeline } from "@systutor/shell/ui/traceability-timeline";
@@ -14,10 +15,15 @@ import {
   downloadGreArtifact,
   emitDespatch,
   getDespatch,
+  getGrePreview,
   greKeys,
   reconcileDespatch,
 } from "../api";
 import { saveArtifact } from "../form/artifacts";
+import {
+  buildGreGuideHtml,
+  downloadGreGuidePdf,
+} from "../guidePreview";
 import {
   artifactLabel,
   availableArtifacts,
@@ -63,6 +69,9 @@ export function GreDetailPage({
   const canManage = permissions.includes("gre.despatch.manage");
   const [actionError, setActionError] = useState<string | null>(null);
   const [emissionAttempted, setEmissionAttempted] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [pdfPending, setPdfPending] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
 
   const containerClassName = embedded ? "space-y-4" : "space-y-4 p-4 sm:p-6";
 
@@ -73,6 +82,27 @@ export function GreDetailPage({
   });
 
   const document = documentQuery.data;
+
+  const previewQuery = useQuery({
+    queryKey: greKeys.preview(id),
+    queryFn: () => getGrePreview(id),
+    enabled: Boolean(id) && previewOpen,
+  });
+
+  async function handleDownloadPdf() {
+    if (!previewQuery.data) return;
+    setPdfPending(true);
+    setPdfError(null);
+    try {
+      await downloadGreGuidePdf(previewQuery.data);
+    } catch (error) {
+      setPdfError(
+        error instanceof Error ? error.message : "No se pudo generar el PDF.",
+      );
+    } finally {
+      setPdfPending(false);
+    }
+  }
 
   function storeDocument(next: DespatchRead) {
     queryClient.setQueryData(greKeys.despatch(id), next);
@@ -156,6 +186,7 @@ export function GreDetailPage({
   const uncertain =
     ["TIMEOUT", "RECONCILING", "TRANSPORT_ERROR"].includes(document.transport_status) ||
     document.tax_status === "UNKNOWN";
+  const guideHtml = previewQuery.data ? buildGreGuideHtml(previewQuery.data) : "";
 
   return (
     <div className={containerClassName}>
@@ -174,6 +205,9 @@ export function GreDetailPage({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="secondary" onClick={() => setPreviewOpen(true)}>
+            Ver guía
+          </Button>
           <Button type="button" variant="secondary" onClick={() => documentQuery.refetch()} disabled={documentQuery.isFetching}>
             {documentQuery.isFetching ? "Actualizando..." : "Actualizar"}
           </Button>
@@ -308,6 +342,47 @@ export function GreDetailPage({
           </CardContent>
         </Card>
       </div>
+
+      <Dialog
+        open={previewOpen}
+        title="Guía de remisión"
+        description="Vista de lectura de la guía. No modifica el documento ni dispara emisión."
+        onClose={() => {
+          setPreviewOpen(false);
+          setPdfError(null);
+        }}
+        maxWidthClassName="max-w-[900px]"
+        maxHeightClassName="max-h-[92vh]"
+        actions={
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              onClick={handleDownloadPdf}
+              disabled={!previewQuery.data || pdfPending}
+            >
+              {pdfPending ? "Generando PDF..." : "Descargar PDF"}
+            </Button>
+          </div>
+        }
+      >
+        {pdfError ? <Alert title="No se pudo generar el PDF">{pdfError}</Alert> : null}
+        {previewQuery.isLoading ? <Skeleton className="h-[60vh] w-full" /> : null}
+        {previewQuery.error ? (
+          <Alert title="No se pudo cargar la vista de la guía">
+            {previewQuery.error instanceof Error
+              ? previewQuery.error.message
+              : "La guía no existe o no pertenece al tenant actual."}
+          </Alert>
+        ) : null}
+        {previewQuery.data ? (
+          <iframe
+            title="Vista de la guía"
+            sandbox=""
+            srcDoc={guideHtml}
+            className="h-[65vh] w-full rounded-md border border-border bg-white"
+          />
+        ) : null}
+      </Dialog>
     </div>
   );
 }

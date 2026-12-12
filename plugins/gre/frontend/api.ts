@@ -6,6 +6,7 @@ import type {
   DespatchFilters,
   DespatchRead,
   GreArtifactKind,
+  GrePreviewRead,
   SeriesCreate,
   SeriesRead,
 } from "./types";
@@ -19,6 +20,7 @@ export const greKeys = {
   series: (environment?: string) => ["gre", "series", environment ?? "all"] as const,
   despatches: (filters: DespatchFilters) => ["gre", "despatches", filters] as const,
   despatch: (id: string) => ["gre", "despatch", id] as const,
+  preview: (id: string) => ["gre", "despatch", id, "preview"] as const,
 };
 
 export type GreConfig = { environment: string };
@@ -58,6 +60,13 @@ export function listDespatches(filters: DespatchFilters = {}): Promise<DespatchR
 
 export function getDespatch(id: string): Promise<DespatchRead> {
   return apiRequest<DespatchRead>(`${GRE_BASE}/despatches/${encodeURIComponent(id)}`);
+}
+
+/** Read-only guide view: persisted document plus its internal snapshot. */
+export function getGrePreview(id: string): Promise<GrePreviewRead> {
+  return apiRequest<GrePreviewRead>(
+    `${GRE_BASE}/despatches/${encodeURIComponent(id)}/preview`,
+  );
 }
 
 /** Creation always sends `emit: false`; emission is a separate explicit call. */

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import json
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy.orm import Session
@@ -22,6 +23,7 @@ from plugins.gre.backend.schemas import (
     DespatchCreate,
     DespatchRead,
     GreConfigRead,
+    GrePreviewRead,
     SeriesCreate,
     SeriesRead,
 )
@@ -139,6 +141,28 @@ def read_despatch(
     if document is None:
         raise HTTPException(404, "Guía GRE no encontrada")
     return document
+
+
+@router.get(
+    "/despatches/{document_id}/preview",
+    response_model=GrePreviewRead,
+    dependencies=[READ_DESPATCH],
+)
+def read_despatch_preview(
+    document_id: str,
+    db: Session = Depends(get_db_session),
+    tenant=Depends(get_current_tenant_context),
+):
+    """Return the persisted document with its snapshot, read-only."""
+    document = documents.get_document(
+        db, tenant_id=tenant.current_tenant_id, document_id=document_id
+    )
+    if document is None:
+        raise HTTPException(404, "Guía GRE no encontrada")
+    return GrePreviewRead(
+        document=DespatchRead.model_validate(document),
+        guide=json.loads(document.snapshot_json),
+    )
 
 
 @router.post(

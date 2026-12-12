@@ -173,6 +173,36 @@ export type ArtifactRead = {
   content_base64: string;
 };
 
+/** Internal guide snapshot persisted by the backend (`snapshot_json`). */
+export type GreGuideSnapshot = {
+  environment?: string;
+  issuer_ruc?: string;
+  issuer_name?: string;
+  document_type?: string;
+  series?: string;
+  number?: number;
+  issue_date?: string;
+  note?: string | null;
+  annotation?: string | null;
+  recipient?: GreParty;
+  sender?: GreParty | null;
+  subcontractor?: GreParty | null;
+  payer?: GreParty | null;
+  carrier?: GreCarrier | null;
+  vehicle?: GreVehicle | null;
+  secondary_vehicles?: GreVehicle[];
+  driver?: GreDriver | null;
+  secondary_drivers?: GreDriver[];
+  related_documents?: GreRelatedDocument[];
+  shipment?: GreShipment;
+  items?: GreDespatchItem[];
+};
+
+export type GrePreviewRead = {
+  document: DespatchRead;
+  guide: GreGuideSnapshot;
+};
+
 export type DespatchFilters = {
   environment?: string;
   document_type?: string;

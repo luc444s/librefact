@@ -44,6 +44,9 @@ def test_routes_expose_the_documented_surface_with_permissions():
     assert by_path[("/gre/despatches", ("POST",))] == {"gre.despatch.manage"}
     assert by_path[("/gre/despatches", ("GET",))] == {"gre.despatch.read"}
     assert by_path[("/gre/despatches/{document_id}", ("GET",))] == {"gre.despatch.read"}
+    assert by_path[("/gre/despatches/{document_id}/preview", ("GET",))] == {
+        "gre.despatch.read"
+    }
     assert by_path[("/gre/despatches/{document_id}/emit", ("POST",))] == {"gre.despatch.manage"}
     assert by_path[("/gre/despatches/{document_id}/reconcile", ("POST",))] == {
         "gre.despatch.manage"
