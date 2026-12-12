@@ -7,7 +7,8 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from plugins.configuracion.backend.certificate_models import ConfigSunatCertificate
-from plugins.gre.backend.errors import GreAdapterTimeout, GreNotFound
+from plugins.gre.backend.errors import GreAdapterTimeout, GreConflict, GreNotFound
+from plugins.gre.backend.models import GreSeries
 from plugins.gre.backend.services import artifacts, documents, series
 from plugins.gre.tests.conftest import ReadyClient
 from plugins.gre.tests.helpers import despatch_request, emit_result, status_result
@@ -252,6 +253,71 @@ def test_tenants_cannot_read_emit_or_download_other_tenant_documents(
         documents.reconcile_document(db, tenant_id=other_tenant, document_id=document.id)
     assert documents.artifact(document, "xml") is not None
     assert documents.get_document(db, tenant_id=other_tenant, document_id=document.id) is None
+
+
+def _series_t005(db, tenant_id):
+    series.create_series(
+        db,
+        tenant_id=tenant_id,
+        environment_value="BETA",
+        document_type="09",
+        series="T005",
+    )
+
+
+def test_explicit_correlative_is_honoured_and_advances_the_series(
+    db, certificate, document_root, monkeypatch
+):
+    _series_t005(db, certificate["tenant_id"])
+    monkeypatch.setattr(
+        documents.adapter_client, "emit_despatch", lambda payload, **_: emit_result()
+    )
+
+    document = documents.create_document(
+        db,
+        tenant_id=certificate["tenant_id"],
+        idempotency_key="explicit-number",
+        request=despatch_request(series="T005"),
+        number=88,
+        emit=True,
+        preflight_client=ReadyClient(),
+    )
+
+    assert document.number == 88
+    snapshot = json.loads(document.snapshot_json)
+    assert snapshot["series"] == "T005" and snapshot["number"] == 88
+    series_row = db.query(GreSeries).filter_by(series="T005").one()
+    assert series_row.next_number >= 89
+
+
+def test_explicit_correlative_cannot_be_reused_by_another_identity(
+    db, certificate, document_root, monkeypatch
+):
+    _series_t005(db, certificate["tenant_id"])
+    monkeypatch.setattr(
+        documents.adapter_client, "emit_despatch", lambda payload, **_: emit_result()
+    )
+    documents.create_document(
+        db,
+        tenant_id=certificate["tenant_id"],
+        idempotency_key="explicit-first",
+        request=despatch_request(series="T005"),
+        number=88,
+        emit=True,
+        preflight_client=ReadyClient(),
+    )
+
+    with pytest.raises(GreConflict) as error:
+        documents.create_document(
+            db,
+            tenant_id=certificate["tenant_id"],
+            idempotency_key="explicit-second",
+            request=despatch_request(series="T005"),
+            number=88,
+            emit=True,
+            preflight_client=ReadyClient(),
+        )
+    assert error.value.code == "NUMBER_ALREADY_USED"
 
 
 def test_emit_refuses_to_resend_an_already_delivered_document(

@@ -194,9 +194,36 @@ def _reserve_number(
     environment: str,
     document_type: str,
     series: str,
+    number: int | None = None,
 ) -> int:
-    statement = (
-        update(GreSeries)
+    if number is None:
+        statement = (
+            update(GreSeries)
+            .where(
+                GreSeries.tenant_id == tenant_id,
+                GreSeries.issuer_ruc == issuer_ruc,
+                GreSeries.environment == environment,
+                GreSeries.document_type == document_type,
+                GreSeries.series == series,
+                GreSeries.enabled.is_(True),
+            )
+            .values(next_number=GreSeries.next_number + 1)
+            .returning(GreSeries.next_number - 1)
+        )
+        reserved = db.execute(statement).scalar_one_or_none()
+        if reserved is None:
+            raise ValueError("Serie GRE habilitada no encontrada")
+        return int(reserved)
+
+    # Explicit correlative: honour the caller's number, advance the series
+    # monotonically, and never hand the same identity to another caller.
+    if number < 1:
+        raise GreConflict(
+            "El correlativo GRE debe ser mayor que cero.",
+            code="INVALID_NUMBER",
+        )
+    row = db.scalar(
+        select(GreSeries)
         .where(
             GreSeries.tenant_id == tenant_id,
             GreSeries.issuer_ruc == issuer_ruc,
@@ -205,12 +232,30 @@ def _reserve_number(
             GreSeries.series == series,
             GreSeries.enabled.is_(True),
         )
-        .values(next_number=GreSeries.next_number + 1)
-        .returning(GreSeries.next_number - 1)
+        .with_for_update()
     )
-    number = db.execute(statement).scalar_one_or_none()
-    if number is None:
-        raise ValueError("Serie GRE habilitada no encontrada")
+    if row is None:
+        raise GreConflict(
+            "Serie GRE habilitada no encontrada", code="SERIES_NOT_FOUND"
+        )
+    already_used = db.scalar(
+        select(GreDocument.id).where(
+            GreDocument.tenant_id == tenant_id,
+            GreDocument.environment == environment,
+            GreDocument.issuer_ruc == issuer_ruc,
+            GreDocument.document_type == document_type,
+            GreDocument.series == series,
+            GreDocument.number == number,
+        )
+    )
+    if already_used is not None:
+        raise GreConflict(
+            f"El correlativo {series}-{number} ya fue utilizado por otra identidad.",
+            code="NUMBER_ALREADY_USED",
+        )
+    if row.next_number <= number:
+        row.next_number = number + 1
+        db.flush()
     return int(number)
 
 
@@ -278,6 +323,7 @@ def create_document(
     idempotency_key: str,
     request: dict,
     emit: bool = False,
+    number: int | None = None,
     preflight_client: Any | None = None,
 ) -> GreDocument:
     from plugins.configuracion.backend.fiscal_environment import resolve_fiscal_environment
@@ -329,15 +375,18 @@ def create_document(
             )
         return existing
 
-    number = _reserve_number(
+    reserved_number = _reserve_number(
         db,
         tenant_id=tenant_id,
         issuer_ruc=ruc,
         environment=env,
         document_type=document_type,
         series=str(normalized["series"]),
+        number=number,
     )
-    snapshot = _snapshot(normalized, issuer_ruc=ruc, environment=env, number=number)
+    snapshot = _snapshot(
+        normalized, issuer_ruc=ruc, environment=env, number=reserved_number
+    )
 
     document = GreDocument(
         tenant_id=tenant_id,
@@ -345,7 +394,7 @@ def create_document(
         issuer_ruc=ruc,
         document_type=document_type,
         series=str(normalized["series"]),
-        number=number,
+        number=reserved_number,
         doc_status="DRAFT",
         transport_status="PENDING",
         tax_status="PENDING",

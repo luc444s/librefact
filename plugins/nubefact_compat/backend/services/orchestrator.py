@@ -194,9 +194,10 @@ def _gre(db: Session, integration, data: dict) -> dict:
             tenant_id=integration.tenant_id,
             idempotency_key=f"nubefact:gre:{data['tipo_de_comprobante']}:{data['serie']}:{requested_number}",
             request=request,
+            number=int(requested_number),
             emit=False,
         )
-        if document.number != requested_number:
+        if document.number != int(requested_number):
             raise CompatibilityConflict(
                 "El correlativo GRE no coincide con la serie fiscal configurada"
             )
@@ -402,7 +403,13 @@ def _external_identity(db: Session, integration, data: dict):
 def _canonical_identity_taken(db: Session, integration, data: dict) -> bool:
     kind = data["tipo_de_comprobante"]
     if kind in (1, 2):
-        return find_emission_by_identity(db, integration, data) is not None
+        from plugins.nubefact_compat.backend.services.order_bridge import (
+            find_order_by_identity,
+        )
+        return (
+            find_emission_by_identity(db, integration, data) is not None
+            or find_order_by_identity(db, integration, data) is not None
+        )
     if kind in (3, 4):
         from plugins.nubefact_compat.backend.services.note_bridge import (
             find_note_by_identity,
@@ -413,36 +420,16 @@ def _canonical_identity_taken(db: Session, integration, data: dict) -> bool:
     return False
 
 
-def _allocate_number_if_taken(db: Session, integration, data: dict) -> None:
-    """Avoid collisions when two external series share one canonical default."""
-    if not _canonical_identity_taken(db, integration, data):
-        return
-    from plugins.configuracion.backend.models import ConfigDocumentSeries
-    from plugins.nubefact_compat.backend.services.series import document_type
+def _ensure_canonical_available(db: Session, integration, data: dict) -> None:
+    """Reject a canonical identity already owned by another external identity.
 
-    dtype = document_type(data["tipo_de_comprobante"])
-    if dtype in ("09", "31"):
-        from plugins.gre.backend.models import GreSeries
-        row = db.scalar(select(GreSeries).where(
-            GreSeries.tenant_id == integration.tenant_id,
-            GreSeries.issuer_ruc == integration.issuer_ruc,
-            GreSeries.environment == str(integration.environment).upper(),
-            GreSeries.document_type == dtype,
-            GreSeries.series == data["serie"],
-        ).with_for_update())
-    else:
-        row = db.scalar(select(ConfigDocumentSeries).where(
-            ConfigDocumentSeries.tenant_id == integration.tenant_id,
-            ConfigDocumentSeries.document_type == dtype,
-            ConfigDocumentSeries.series == data["serie"],
-        ).with_for_update())
-    if row is None:
-        raise CompatibilityConflict("La serie canónica resuelta dejó de estar configurada")
-    candidate = max(int(row.next_number or 1), 1)
-    data["numero"] = candidate
-    while _canonical_identity_taken(db, integration, data):
-        candidate += 1
-        data["numero"] = candidate
+    The external series/number is never renumbered to dodge a collision: the
+    caller must correct the payload or consult the existing document.
+    """
+    if _canonical_identity_taken(db, integration, data):
+        raise CompatibilityConflict(
+            "La serie y el número canónicos ya fueron utilizados por otra identidad externa"
+        )
 
 
 def _dry_run(db: Session, integration, data: dict) -> dict:
@@ -476,7 +463,7 @@ def _execute_legacy_locked(db: Session, integration, data: dict) -> dict:
     if data.get("dry_run"):
         return _dry_run(db, integration, data)
     if generating and identity is None:
-        _allocate_number_if_taken(db, integration, data)
+        _ensure_canonical_available(db, integration, data)
     result = _execute_core(db, integration, data)
     if generating and identity is None:
         db.add(NubefactExternalIdentity(

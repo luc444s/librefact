@@ -96,7 +96,7 @@ def test_simulated_emission_replay_conflict_and_tenant_isolation(legacy_api, mon
         result["simulated"] = True
         return result
     monkeypatch.setattr(orchestrator, "_execute_core", simulated)
-    monkeypatch.setattr(orchestrator, "_allocate_number_if_taken", lambda *args: None)
+    monkeypatch.setattr(orchestrator, "_ensure_canonical_available", lambda *args: None)
     payload = _payload()
     first = _post(client, credentials[0], payload)
     replay = _post(client, credentials[0], payload)
@@ -121,7 +121,7 @@ def test_gre_preflight_error_is_returned_as_nubefact_error(legacy_api, monkeypat
         )
 
     monkeypatch.setattr(orchestrator, "_execute_core", fail)
-    monkeypatch.setattr(orchestrator, "_allocate_number_if_taken", lambda *args: None)
+    monkeypatch.setattr(orchestrator, "_ensure_canonical_available", lambda *args: None)
     response = _post(client, credentials[0], _payload())
     assert response.status_code == 422
     assert "preflight GRE" in response.json()["errors"]

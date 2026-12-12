@@ -284,12 +284,17 @@ def _first_user(db: Session, tenant_id: str) -> User | None:
 
 
 def _series(db: Session, tenant_id: str, document_type: str, series: str, *, strict: bool):
+    # Lock the series row so concurrent emissions advance next_number
+    # monotonically instead of overwriting each other (PostgreSQL).
     row = db.scalar(
-        select(ConfigDocumentSeries).where(
+        select(ConfigDocumentSeries)
+        .where(
             ConfigDocumentSeries.tenant_id == tenant_id,
             ConfigDocumentSeries.document_type == document_type,
             ConfigDocumentSeries.series == series,
         )
+        .order_by(ConfigDocumentSeries.branch_id.asc().nullsfirst())
+        .with_for_update()
     )
     if strict and (row is None or not row.is_active):
         raise CompatibilityConflict(f"Serie {series} inactiva o inexistente para {document_type}")
