@@ -15,6 +15,13 @@ use Librefact\GreenterAdapter\Support\RequestContext;
  */
 final class GreTokenProvider
 {
+    /**
+     * Public SOL identity required by the Nubefact GRE test service. It is
+     * shared by every issuer RUC and must never be used in production.
+     */
+    private const SANDBOX_SOL_USER = 'MODDATOS';
+    private const SANDBOX_SOL_PASSWORD = 'MODDATOS';
+
     private GreTokenStore $store;
     private GreTokenFetcher $fetcher;
 
@@ -69,7 +76,7 @@ final class GreTokenProvider
             if ($this->isFresh($cached)) {
                 return (string) $cached['token'];
             }
-            $material = $this->material($ruc);
+            $material = $this->material($ruc, $environment);
             $issued = $this->issue($ruc, $environment, $credentials, $material);
             $now = $this->now();
             $expiresAt = $this->expiresAt((int) $issued['expires_in'], $now);
@@ -96,7 +103,7 @@ final class GreTokenProvider
         $environment = $this->normalizeEnvironment($environment);
         [$credentialEnvironment, $credentials] = $this->credentialContext($ruc, $environment);
         $identity = $this->identity($tenantId, $ruc, $credentialEnvironment, $credentials);
-        $material = $this->material($ruc);
+        $material = $this->material($ruc, $environment);
 
         $lock = $this->store->lock($identity, $this->lockTimeoutMs);
         try {
@@ -200,8 +207,15 @@ final class GreTokenProvider
     /**
      * @return array{sol_user:string,sol_password:string}
      */
-    private function material(string $ruc): array
+    private function material(string $ruc, string $environment): array
     {
+        if ($this->isSandbox($environment)) {
+            return [
+                'sol_user' => self::SANDBOX_SOL_USER,
+                'sol_password' => self::SANDBOX_SOL_PASSWORD,
+            ];
+        }
+
         try {
             $material = $this->materialResolver->resolve($ruc);
         } catch (\Throwable $exception) {
@@ -325,6 +339,15 @@ final class GreTokenProvider
         }
 
         return $raw;
+    }
+
+    /**
+     * The Nubefact sandbox (including the legacy BETA alias) authenticates
+     * with the public MODDATOS SOL identity instead of tenant credentials.
+     */
+    private function isSandbox(string $environment): bool
+    {
+        return GreEnvironment::normalize($environment) === GreEnvironment::NUBEFACT_SANDBOX;
     }
 
     private function now(): int

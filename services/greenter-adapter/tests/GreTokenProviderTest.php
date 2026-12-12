@@ -75,6 +75,37 @@ final class GreTokenProviderTest extends TestCase
         };
     }
 
+    private function capturingFetcher(object $capture): GreTokenFetcher
+    {
+        return new class($capture) implements GreTokenFetcher {
+            private object $capture;
+            public function __construct(object $capture) { $this->capture = $capture; }
+            public function fetch(string $ruc, string $environment, string $clientId, string $clientSecret, string $solUser, string $solPassword): array
+            {
+                $this->capture->calls[] = [
+                    'ruc' => $ruc,
+                    'environment' => $environment,
+                    'client_id' => $clientId,
+                    'sol_user' => $solUser,
+                    'sol_password' => $solPassword,
+                ];
+                return ['access_token' => 'CAPTURED-TOKEN-' . count($this->capture->calls), 'expires_in' => 3600];
+            }
+        };
+    }
+
+    private function capturingProvider(object $capture, ?object $material = null): GreTokenProvider
+    {
+        return new GreTokenProvider(
+            new EncryptedFileTokenStore($this->root . '/tokens', $this->tokenKey),
+            $this->capturingFetcher($capture),
+            $this->credentials(),
+            $material ?? $this->material(),
+            null,
+            300
+        );
+    }
+
     private function provider(object $counter, ?callable $clock = null, ?int $margin = 300): GreTokenProvider
     {
         return new GreTokenProvider(
@@ -208,6 +239,76 @@ final class GreTokenProviderTest extends TestCase
         } finally {
             self::assertSame([], $this->tokenFiles());
         }
+    }
+
+    public function testSandboxUsesPublicModdatosIdentity(): void
+    {
+        $this->seed();
+        $capture = new stdClass();
+        $capture->calls = [];
+        $provider = $this->capturingProvider($capture);
+
+        $provider->token('tenant-a', '20123456789', 'NUBEFACT_SANDBOX');
+        $provider->token('tenant-a', '20123456789', 'BETA');
+
+        self::assertCount(2, $capture->calls);
+        foreach ($capture->calls as $call) {
+            self::assertSame('MODDATOS', $call['sol_user']);
+            self::assertSame('MODDATOS', $call['sol_password']);
+        }
+    }
+
+    public function testSandboxDoesNotReadTenantSolCredentials(): void
+    {
+        $this->seed();
+        $capture = new stdClass();
+        $capture->calls = [];
+        $material = new class {
+            public function resolve(string $ruc): array
+            {
+                throw new \RuntimeException('Tenant SOL credentials must not be read in sandbox.');
+            }
+        };
+
+        $token = $this->capturingProvider($capture, $material)->token('tenant-a', '20123456789', 'BETA');
+
+        self::assertSame('CAPTURED-TOKEN-1', $token);
+        self::assertCount(1, $capture->calls);
+        self::assertSame('MODDATOS', $capture->calls[0]['sol_user']);
+        self::assertSame('MODDATOS', $capture->calls[0]['sol_password']);
+    }
+
+    public function testProductionUsesTenantSolIdentity(): void
+    {
+        $this->seed('20123456789', 'SUNAT_PRODUCTION');
+        $this->seed('20123456789', 'PRODUCTION');
+        $capture = new stdClass();
+        $capture->calls = [];
+        $provider = $this->capturingProvider($capture);
+
+        $provider->token('tenant-a', '20123456789', 'SUNAT_PRODUCTION');
+        $provider->token('tenant-a', '20123456789', 'PRODUCTION');
+
+        self::assertCount(2, $capture->calls);
+        foreach ($capture->calls as $call) {
+            self::assertSame('TESTSOL', $call['sol_user']);
+            self::assertSame('test-sol-password', $call['sol_password']);
+        }
+    }
+
+    public function testVerifyUsesSandboxPublicIdentity(): void
+    {
+        $this->seed();
+        $capture = new stdClass();
+        $capture->calls = [];
+        $provider = $this->capturingProvider($capture);
+
+        $verified = $provider->verify('tenant-a', '20123456789', 'BETA');
+
+        self::assertArrayHasKey('expires_at', $verified);
+        self::assertCount(1, $capture->calls);
+        self::assertSame('MODDATOS', $capture->calls[0]['sol_user']);
+        self::assertSame('MODDATOS', $capture->calls[0]['sol_password']);
     }
 
     public function testEncryptedCacheFileDoesNotContainPlaintextToken(): void
