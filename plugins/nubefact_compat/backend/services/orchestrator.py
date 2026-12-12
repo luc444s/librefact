@@ -14,9 +14,13 @@ from contextlib import contextmanager
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from plugins.nubefact_compat.backend.services import mapper
 from plugins.nubefact_compat.backend.models import NubefactExternalIdentity
-from plugins.nubefact_compat.backend.services.contract import ContractError, canonical, digest
+from plugins.nubefact_compat.backend.services import mapper
+from plugins.nubefact_compat.backend.services.contract import (
+    ContractError,
+    canonical,
+    digest,
+)
 from plugins.nubefact_compat.backend.services.note_bridge import (
     consult_note,
     create_note_from_nubefact,
@@ -69,8 +73,11 @@ def _emission_response(data: dict, emission) -> dict:
 
 def _ensure_persisted_emission(db: Session, integration, data: dict, emission):
     from plugins.ventas.facturacion.backend.models import FiscalEmission
-    from plugins.ventas.facturacion.backend.services import emissions, sales_mapper
-    from plugins.ventas.facturacion.backend.services import emission_items
+    from plugins.ventas.facturacion.backend.services import (
+        emission_items,
+        emissions,
+        sales_mapper,
+    )
 
     persisted = emissions.get_emission(
         db, tenant_id=integration.tenant_id, emission_id=emission.id
@@ -157,8 +164,26 @@ def _find_gre_document(db: Session, integration, data: dict):
     )
 
 
+def _gre_failure(exc, environment: str) -> ContractError:
+    """Translate a GRE domain failure into the Nubefact ``errors`` contract."""
+    code = str(getattr(exc, "code", "GRE_ERROR"))
+    if code == "GRE_CREDENTIALS_NOT_FOUND":
+        detail = (
+            f"faltan las credenciales GRE para el entorno {environment}. "
+            "Configúralas en Configuración → Facturación → Credenciales GRE "
+            "(en BETA corresponden al sandbox de Nubefact)."
+        )
+    elif code == "CERTIFICATE_NOT_CONFIGURED":
+        detail = "primero configura el certificado SUNAT en Configuración."
+    elif code in {"CERTIFICATE_EXPIRED", "CERTIFICATE_UNREADABLE"}:
+        detail = "el certificado SUNAT no es válido o está vencido."
+    else:
+        detail = str(exc)
+    return ContractError(f"No se pudo emitir la guía: {detail} [{code}]")
+
+
 def _gre(db: Session, integration, data: dict) -> dict:
-    from plugins.gre.backend.errors import GreConflict
+    from plugins.gre.backend.errors import GreConflict, GreError
     from plugins.gre.backend.services import documents
 
     request = mapper.to_gre(data, integration.issuer_ruc, integration.environment)
@@ -180,6 +205,8 @@ def _gre(db: Session, integration, data: dict) -> dict:
         )
     except GreConflict as exc:
         raise CompatibilityConflict(str(exc)) from exc
+    except GreError as exc:
+        raise _gre_failure(exc, str(integration.environment)) from exc
     response = _BASE(data, status=document.tax_status)
     response.update(
         {
@@ -377,7 +404,9 @@ def _canonical_identity_taken(db: Session, integration, data: dict) -> bool:
     if kind in (1, 2):
         return find_emission_by_identity(db, integration, data) is not None
     if kind in (3, 4):
-        from plugins.nubefact_compat.backend.services.note_bridge import find_note_by_identity
+        from plugins.nubefact_compat.backend.services.note_bridge import (
+            find_note_by_identity,
+        )
         return find_note_by_identity(db, integration, data) is not None
     if kind in (7, 8):
         return _find_gre_document(db, integration, data) is not None
@@ -388,8 +417,8 @@ def _allocate_number_if_taken(db: Session, integration, data: dict) -> None:
     """Avoid collisions when two external series share one canonical default."""
     if not _canonical_identity_taken(db, integration, data):
         return
-    from plugins.nubefact_compat.backend.services.series import document_type
     from plugins.configuracion.backend.models import ConfigDocumentSeries
+    from plugins.nubefact_compat.backend.services.series import document_type
 
     dtype = document_type(data["tipo_de_comprobante"])
     if dtype in ("09", "31"):

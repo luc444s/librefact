@@ -9,13 +9,16 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
-
-from plugins.nubefact_compat.backend import router
-from plugins.nubefact_compat.backend.models import NubefactExternalIdentity, NubefactIntegration
-from plugins.nubefact_compat.backend.services import auth, orchestrator, series
-from plugins.nubefact_compat.backend.services.order_bridge import response_base
 from systutor.api.deps import get_db_session
 
+from plugins.gre.backend.errors import GrePreflightNotReady
+from plugins.nubefact_compat.backend import router
+from plugins.nubefact_compat.backend.models import (
+    NubefactExternalIdentity,
+    NubefactIntegration,
+)
+from plugins.nubefact_compat.backend.services import auth, orchestrator, series
+from plugins.nubefact_compat.backend.services.order_bridge import response_base
 
 FIXTURES = Path(__file__).parent / "fixtures" / "legacy"
 
@@ -106,3 +109,30 @@ def test_simulated_emission_replay_conflict_and_tenant_isolation(legacy_api, mon
     assert calls == ["tenant-0", "tenant-1"]
     with factory() as db:
         assert db.scalar(select(func.count()).select_from(NubefactExternalIdentity)) == 2
+
+
+def test_gre_preflight_error_is_returned_as_nubefact_error(legacy_api, monkeypatch):
+    client, _, credentials = legacy_api
+
+    def fail(*args, **kwargs):
+        raise GrePreflightNotReady(
+            "El preflight GRE no está listo para emitir.",
+            code="GRE_CREDENTIALS_NOT_FOUND",
+        )
+
+    monkeypatch.setattr(orchestrator, "_execute_core", fail)
+    monkeypatch.setattr(orchestrator, "_allocate_number_if_taken", lambda *args: None)
+    response = _post(client, credentials[0], _payload())
+    assert response.status_code == 422
+    assert "preflight GRE" in response.json()["errors"]
+
+
+def test_gre_failure_message_points_to_credentials_configuration():
+    exception = GrePreflightNotReady(
+        "El preflight GRE no está listo para emitir.",
+        code="GRE_CREDENTIALS_NOT_FOUND",
+    )
+    message = str(orchestrator._gre_failure(exception, "BETA"))
+    assert "credenciales GRE" in message
+    assert "BETA" in message
+    assert "GRE_CREDENTIALS_NOT_FOUND" in message

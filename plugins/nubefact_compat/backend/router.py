@@ -9,8 +9,13 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 from systutor.api.deps import get_db_session
-from systutor.kernel.auth.dependencies import get_current_tenant_context, require_permission
+from systutor.kernel.auth.dependencies import (
+    get_current_tenant_context,
+    require_permission,
+)
 
+from plugins.configuracion.backend.fiscal_environment import resolve_fiscal_environment
+from plugins.gre.backend.errors import GreError
 from plugins.nubefact_compat.backend.models import (
     NubefactAudit,
     NubefactExternalIdentity,
@@ -21,7 +26,6 @@ from plugins.nubefact_compat.backend.models import (
 )
 from plugins.nubefact_compat.backend.services import auth, orchestrator
 from plugins.nubefact_compat.backend.services.contract import ContractError, normalize
-from plugins.configuracion.backend.fiscal_environment import resolve_fiscal_environment
 
 public_router = APIRouter(tags=["nubefact-compatibility"])
 admin_router = APIRouter(prefix="/credentials", tags=["nubefact-compatibility-admin"])
@@ -97,6 +101,10 @@ def nubefact(integration_uuid: str, request: Request, payload: dict, authorizati
     except ValueError as exc:
         # Errores de preparación/configuración deben conservar el contrato
         # Nubefact (`errors`) y nunca escapar como una página HTTP 500 opaca.
+        db.rollback(); return JSONResponse(status_code=422, content={"errors": str(exc)})
+    except GreError as exc:
+        # Ningún fallo de dominio GRE debe escapar como 500: el cliente legacy
+        # solo entiende el contrato `errors` de Nubefact.
         db.rollback(); return JSONResponse(status_code=422, content={"errors": str(exc)})
     except HTTPException as exc:
         db.rollback()
