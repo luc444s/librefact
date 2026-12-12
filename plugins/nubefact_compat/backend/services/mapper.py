@@ -118,7 +118,7 @@ def to_gre(data: dict, issuer_ruc: str, environment: str) -> dict:
         "indicators": indicators,
     }
     if data.get("fecha_de_entrega_al_transportista"):
-        shipment["carrier_delivery_date"] = _date(data["fecha_de_entrega_al_transportista"], "fecha_de_entrega_al_transportista")
+        shipment["delivery_date"] = _date(data["fecha_de_entrega_al_transportista"], "fecha_de_entrega_al_transportista")
     if data.get("motivo_de_traslado_otros_descripcion"):
         shipment["transfer_description"] = str(data["motivo_de_traslado_otros_descripcion"])
     items = [{"unit_code": str(x.get("unidad_de_medida") or "NIU"), "sku": str(x.get("codigo") or ""),

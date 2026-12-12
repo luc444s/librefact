@@ -34,6 +34,29 @@ final class GreDespatchXmlTest extends TestCase
         self::assertStringContainsString('20987654321', $xml);
     }
 
+    public function testIncludesLoadingTransportEventWhenDeliveryDatePresent(): void
+    {
+        $payload = $this->payload();
+        $payload['shipment']['delivery_date'] = '2026-12-05';
+        $document = (new GreDespatchMapper())->map($payload);
+        $xml = (new GreDespatchXmlBuilder())->build($document);
+
+        self::assertStringContainsString('<cac:LoadingTransportEvent>', $xml);
+        self::assertMatchesRegularExpression(
+            '/<cac:LoadingTransportEvent>\s*<cbc:OccurrenceDate>2026-12-05<\/cbc:OccurrenceDate>\s*<\/cac:LoadingTransportEvent>/',
+            $xml
+        );
+    }
+
+    public function testOmitsLoadingTransportEventWithoutDeliveryDate(): void
+    {
+        $payload = $this->payload();
+        $document = (new GreDespatchMapper())->map($payload);
+        $xml = (new GreDespatchXmlBuilder())->build($document);
+
+        self::assertStringNotContainsString('<cac:LoadingTransportEvent>', $xml);
+    }
+
     public function testSignsBuiltXmlWithCertificate(): void
     {
         $payload = $this->payload();

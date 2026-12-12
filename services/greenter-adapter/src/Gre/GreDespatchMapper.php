@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Librefact\GreenterAdapter\Gre;
 
 use DateTime;
+use DateTimeZone;
 use Greenter\Model\Client\Client;
 use Greenter\Model\Company\Company;
 use Greenter\Model\Despatch\Despatch;
@@ -13,6 +14,7 @@ use Greenter\Model\Despatch\Direction;
 use Greenter\Model\Despatch\Driver;
 use Greenter\Model\Despatch\Shipment;
 use Greenter\Model\Despatch\Vehicle;
+use Greenter\Model\TimeZonePe;
 
 /**
  * Maps an internal GRE Remitente 09 payload to the public Greenter model.
@@ -140,6 +142,13 @@ final class GreDespatchMapper
             ->setUndPesoTotal((string) $shipment['weight_unit'])
             ->setPartida(new Direction((string) $departure['ubigeo'], (string) ($departure['address'] ?? 'PARTIDA PRUEBA')))
             ->setLlegada(new Direction((string) $arrival['ubigeo'], (string) ($arrival['address'] ?? 'LLEGADA PRUEBA')));
+
+        if (isset($shipment['delivery_date']) && trim((string) $shipment['delivery_date']) !== '') {
+            $envio->setFecEntregaBienes(new DateTime(
+                substr(trim((string) $shipment['delivery_date']), 0, 10).' 00:00:00',
+                new DateTimeZone(TimeZonePe::DEFAULT)
+            ));
+        }
 
         if (isset($payload['vehicle']) && is_array($payload['vehicle'])) {
             $vehicle = (new Vehicle())->setPlaca((string) $payload['vehicle']['plate']);

@@ -23,3 +23,30 @@ def test_transportista_v18_maps_authorities_related_and_secondary_resources():
     assert mapped["secondary_drivers"][0]["license"] == "Q87654321"
     assert mapped["payer"]["doc_number"] == "20123456789"
     assert mapped["items"][0]["normalized_good"] is True
+
+
+def test_remitente_v18_maps_delivery_date_to_canonical_shipment_field():
+    data = {"tipo_de_comprobante": 7, "serie": "TTT1", "fecha_de_emision": "01-12-2026",
+        "fecha_de_inicio_de_traslado": "02-12-2026", "fecha_de_entrega_al_transportista": "02-12-2026",
+        "cliente_tipo_de_documento": 6, "cliente_numero_de_documento": "20600695771", "cliente_denominacion": "DESTINO",
+        "peso_bruto_total": "1", "peso_bruto_unidad_de_medida": "KGM", "tipo_de_transporte": "01",
+        "punto_de_partida_ubigeo": "150101", "punto_de_partida_direccion": "PARTIDA",
+        "punto_de_llegada_ubigeo": "150102", "punto_de_llegada_direccion": "LLEGADA",
+        "items": [{"unidad_de_medida": "NIU", "descripcion": "BIEN", "cantidad": "1"}]}
+    mapped = to_gre(data, "20123456789", "BETA")
+    assert mapped["document_type"] == "09"
+    assert mapped["shipment"]["delivery_date"] == "2026-12-02"
+    assert "carrier_delivery_date" not in mapped["shipment"]
+
+
+def test_remitente_v18_without_delivery_date_keeps_shipment_unchanged():
+    data = {"tipo_de_comprobante": 7, "serie": "TTT1", "fecha_de_emision": "01-12-2026",
+        "fecha_de_inicio_de_traslado": "02-12-2026",
+        "cliente_tipo_de_documento": 6, "cliente_numero_de_documento": "20600695771", "cliente_denominacion": "DESTINO",
+        "peso_bruto_total": "1", "peso_bruto_unidad_de_medida": "KGM", "tipo_de_transporte": "01",
+        "punto_de_partida_ubigeo": "150101", "punto_de_partida_direccion": "PARTIDA",
+        "punto_de_llegada_ubigeo": "150102", "punto_de_llegada_direccion": "LLEGADA",
+        "items": [{"unidad_de_medida": "NIU", "descripcion": "BIEN", "cantidad": "1"}]}
+    mapped = to_gre(data, "20123456789", "BETA")
+    assert "delivery_date" not in mapped["shipment"]
+    assert "carrier_delivery_date" not in mapped["shipment"]

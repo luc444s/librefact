@@ -37,6 +37,26 @@ final class GreDespatchMapperTest extends TestCase
         self::assertSame('P001', $document->getDetails()[0]->getCodigo());
     }
 
+    public function testMapsDeliveryDateToFecEntregaBienes(): void
+    {
+        $payload = $this->payload();
+        $payload['shipment']['delivery_date'] = '2026-12-05';
+
+        $document = (new GreDespatchMapper())->map($payload);
+
+        self::assertNotNull($document->getEnvio()->getFecEntregaBienes());
+        self::assertSame('2026-12-05', $document->getEnvio()->getFecEntregaBienes()->format('Y-m-d'));
+    }
+
+    public function testLeavesFecEntregaBienesEmptyWithoutDeliveryDate(): void
+    {
+        $payload = $this->payload();
+
+        $document = (new GreDespatchMapper())->map($payload);
+
+        self::assertNull($document->getEnvio()->getFecEntregaBienes());
+    }
+
     public function testAcceptsTransportista31OnlyWhenMandatoryNodesExist(): void
     {
         $payload = $this->payload();
