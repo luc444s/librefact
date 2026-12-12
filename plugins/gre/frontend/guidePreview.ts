@@ -10,6 +10,11 @@ import type {
   GreRelatedDocument,
   GreVehicle,
 } from "./types";
+import {
+  documentStatusLabel,
+  taxStatusLabel,
+  transportStatusLabel,
+} from "./form/display";
 
 function escapeHtml(value: unknown): string {
   return String(value ?? "")
@@ -156,9 +161,9 @@ function relatedRows(guide: GreGuideSnapshot): SnapshotRow[] {
 function statusRows(preview: GrePreviewRead): SnapshotRow[] {
   const { document } = preview;
   const rows: SnapshotRow[] = [
-    ["Estado del documento", document.doc_status],
-    ["Estado de transporte", document.transport_status],
-    ["Estado tributario", document.tax_status],
+    ["Estado del documento", documentStatusLabel(document.doc_status)],
+    ["Estado de transporte", transportStatusLabel(document.transport_status)],
+    ["Estado tributario", taxStatusLabel(document.tax_status)],
   ];
   if (document.ticket) rows.push(["Ticket SUNAT", document.ticket]);
   if (document.cdr_code) rows.push(["Código CDR", document.cdr_code]);
