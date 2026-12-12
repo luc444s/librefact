@@ -56,6 +56,7 @@ de 0059, 0061 y 0062 esté preparado. Por eso el orden de trabajo es
 | 0076 | Laxitud de compatibilidad Nubefact para sistema legacy (series y campos) | 📝 | A.SPEC en `A-SPECS/0076-nubefact-laxitud-legacy.md` | Implementar |
 | 0077 | Verificar retrocompatibilidad Nubefact contra la API real | 📝 | A.SPEC en `A-SPECS/0077-nubefact-compat-tests-api.md` (requiere 0076) | Implementar tras 0076 |
 | 0078 | Unificar el entorno fiscal tenant en Configuración | 📝 | A.SPEC en `A-SPECS/0078-configuracion-entorno-fiscal-fuente-verdad.md` | Implementar |
+| 0080 | Compartir credenciales GRE entre los alias BETA/NUBEFACT_SANDBOX | 🟡 | Implementación y verificación local completas; pendiente de commit | Revisar y commitear |
 
 > **Estado del worktree:** 0065 está implementada y verificada localmente en el
 > worktree, pendiente de revisión y commit. Los siguientes cortes deben partir

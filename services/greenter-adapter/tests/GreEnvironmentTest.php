@@ -41,4 +41,14 @@ final class GreEnvironmentTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         GreEnvironment::normalize('sandbox-accidental');
     }
+
+    public function testCredentialKeysShareLegacyAliasesWithinTheSameDestination(): void
+    {
+        self::assertSame(['BETA', 'NUBEFACT_SANDBOX'], GreEnvironment::credentialKeys('BETA'));
+        self::assertSame(['NUBEFACT_SANDBOX', 'BETA'], GreEnvironment::credentialKeys('nubefact_sandbox'));
+        self::assertSame(['PRODUCTION', 'SUNAT_PRODUCTION'], GreEnvironment::credentialKeys('PRODUCTION'));
+        self::assertSame(['SUNAT_PRODUCTION', 'PRODUCTION'], GreEnvironment::credentialKeys('SUNAT_PRODUCTION'));
+        self::assertSame(['LOCAL_MOCK'], GreEnvironment::credentialKeys('LOCAL_MOCK'));
+        self::assertNotContains('BETA', GreEnvironment::credentialKeys('SUNAT_PRODUCTION'));
+    }
 }

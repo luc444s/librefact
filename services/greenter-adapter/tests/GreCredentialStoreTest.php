@@ -108,4 +108,55 @@ final class GreCredentialStoreTest extends TestCase
         self::assertFileExists($this->root . '/20123456789/NUBEFACT_SANDBOX.json');
         self::assertFileExists($this->root . '/20123456789/SUNAT_PRODUCTION.json');
     }
+
+    public function testCredentialsSavedUnderLegacyAliasAreVisibleToCanonicalEnvironment(): void
+    {
+        $store = new GreCredentialStore($this->root, $this->key);
+        $store->store('20123456789', 'BETA', 'alias-id', 'alias-secret');
+
+        self::assertSame('alias-id', $store->resolve('20123456789', 'NUBEFACT_SANDBOX')['client_id']);
+        self::assertTrue($store->metadata('20123456789', 'NUBEFACT_SANDBOX')['configured']);
+        self::assertFileExists($this->root . '/20123456789/BETA.json');
+        self::assertFileDoesNotExist($this->root . '/20123456789/NUBEFACT_SANDBOX.json');
+    }
+
+    public function testCredentialsSavedUnderCanonicalEnvironmentSatisfyLegacyKey(): void
+    {
+        $store = new GreCredentialStore($this->root, $this->key);
+        $store->store('20123456789', 'NUBEFACT_SANDBOX', 'sandbox-id', 'sandbox-secret');
+
+        self::assertSame('sandbox-id', $store->resolve('20123456789', 'BETA')['client_id']);
+        self::assertSame(
+            $store->version('20123456789', 'NUBEFACT_SANDBOX'),
+            $store->version('20123456789', 'BETA')
+        );
+        self::assertTrue($store->metadata('20123456789', 'BETA')['configured']);
+    }
+
+    public function testExplicitEntryWinsOverAliasAndDeleteRemovesBothKeys(): void
+    {
+        $store = new GreCredentialStore($this->root, $this->key);
+        $store->store('20123456789', 'NUBEFACT_SANDBOX', 'sandbox-id', 'sandbox-secret');
+        $store->store('20123456789', 'BETA', 'beta-id', 'beta-secret');
+
+        self::assertSame('beta-id', $store->resolve('20123456789', 'BETA')['client_id']);
+        self::assertSame('sandbox-id', $store->resolve('20123456789', 'NUBEFACT_SANDBOX')['client_id']);
+        self::assertTrue($store->delete('20123456789', 'BETA'));
+        self::assertFileDoesNotExist($this->root . '/20123456789/BETA.json');
+        self::assertFileDoesNotExist($this->root . '/20123456789/NUBEFACT_SANDBOX.json');
+        self::assertFalse($store->delete('20123456789', 'BETA'));
+    }
+
+    public function testProductionAliasNeverFallsBackToSandbox(): void
+    {
+        $store = new GreCredentialStore($this->root, $this->key);
+        $store->store('20123456789', 'NUBEFACT_SANDBOX', 'sandbox-id', 'sandbox-secret');
+
+        try {
+            $store->resolve('20123456789', 'SUNAT_PRODUCTION');
+            self::fail('Sandbox credentials must not satisfy production');
+        } catch (GreCredentialException $exception) {
+            self::assertSame('GRE_CREDENTIALS_NOT_FOUND', $exception->errorCode());
+        }
+    }
 }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Librefact\GreenterAdapter\GreCredential;
 
+use Librefact\GreenterAdapter\Gre\GreEnvironment;
+
 final class GreCredentialStore
 {
     private const DIRECTORY_MODE = 0700;
@@ -74,12 +76,12 @@ final class GreCredentialStore
     public function metadata(string $ruc, string $environment): array
     {
         $environment = $this->environment($environment);
-        $data = $this->envelope($this->path($ruc, $environment));
+        $found = $this->find($ruc, $environment);
         return [
             'environment' => $environment,
             'ruc' => $ruc,
-            'configured' => $data !== null,
-            'updated_at' => $data === null ? null : ($data['updated_at'] ?? null),
+            'configured' => $found !== null,
+            'updated_at' => $found === null ? null : ($found['data']['updated_at'] ?? null),
         ];
     }
 
@@ -87,10 +89,11 @@ final class GreCredentialStore
     public function resolve(string $ruc, string $environment): array
     {
         $environment = $this->environment($environment);
-        $data = $this->envelope($this->path($ruc, $environment));
-        if ($data === null) {
+        $found = $this->find($ruc, $environment);
+        if ($found === null) {
             throw new GreCredentialException('GRE_CREDENTIALS_NOT_FOUND', 'No hay credenciales GRE configuradas.');
         }
+        $data = $found['data'];
         $key = $this->key();
         $nonce = base64_decode((string) ($data['nonce'] ?? ''), true);
         $ciphertext = base64_decode((string) ($data['ciphertext'] ?? ''), true);
@@ -115,11 +118,12 @@ final class GreCredentialStore
     public function version(string $ruc, string $environment): string
     {
         $environment = $this->environment($environment);
-        $path = $this->path($ruc, $environment);
-        $data = $this->envelope($path);
-        if ($data === null) {
+        $found = $this->find($ruc, $environment);
+        if ($found === null) {
             throw new GreCredentialException('GRE_CREDENTIALS_NOT_FOUND', 'No hay credenciales GRE configuradas.');
         }
+        $path = $found['path'];
+        $data = $found['data'];
         $version = $data['credential_version'] ?? null;
         if (is_string($version) && $version !== '') {
             return $version;
@@ -132,14 +136,36 @@ final class GreCredentialStore
 
     public function delete(string $ruc, string $environment): bool
     {
-        $path = $this->path($ruc, $this->environment($environment));
-        if (!is_file($path)) {
-            return false;
+        $environment = $this->environment($environment);
+        $deleted = false;
+        foreach (GreEnvironment::credentialKeys($environment) as $key) {
+            $path = $this->path($ruc, $key);
+            if (!is_file($path)) {
+                continue;
+            }
+            if (!@unlink($path) || is_file($path)) {
+                throw new GreCredentialException('STORE_DELETE_FAILED', 'No se pudieron eliminar las credenciales GRE.');
+            }
+            $deleted = true;
         }
-        if (!@unlink($path) || is_file($path)) {
-            throw new GreCredentialException('STORE_DELETE_FAILED', 'No se pudieron eliminar las credenciales GRE.');
+
+        return $deleted;
+    }
+
+    /**
+     * @return array{path:string,data:array<string,mixed>}|null
+     */
+    private function find(string $ruc, string $environment): ?array
+    {
+        foreach (GreEnvironment::credentialKeys($environment) as $key) {
+            $path = $this->path($ruc, $key);
+            $data = $this->envelope($path);
+            if ($data !== null) {
+                return ['path' => $path, 'data' => $data];
+            }
         }
-        return true;
+
+        return null;
     }
 
     private function key(): string

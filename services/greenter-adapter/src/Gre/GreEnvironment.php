@@ -58,4 +58,34 @@ final class GreEnvironment
     {
         return self::normalize($environment) === self::SUNAT_PRODUCTION;
     }
+
+    /**
+     * Credential-store keys for one environment, most specific first.
+     *
+     * Legacy aliases share a single logical credential entry with their
+     * canonical environment (BETA/NUBEFACT_SANDBOX,
+     * PRODUCTION/SUNAT_PRODUCTION), so credentials saved under either name
+     * satisfy both preflight and emission.
+     *
+     * @return list<string>
+     */
+    public static function credentialKeys(string $value): array
+    {
+        $raw = strtoupper(trim($value));
+        $canonical = self::normalize($raw);
+        $legacy = match ($canonical) {
+            self::NUBEFACT_SANDBOX => 'BETA',
+            self::SUNAT_PRODUCTION => 'PRODUCTION',
+            default => null,
+        };
+        $keys = [$raw];
+        if ($legacy !== null && $legacy !== $raw) {
+            $keys[] = $legacy;
+        }
+        if ($canonical !== $raw && !in_array($canonical, $keys, true)) {
+            $keys[] = $canonical;
+        }
+
+        return array_values(array_unique($keys));
+    }
 }
