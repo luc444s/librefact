@@ -61,6 +61,7 @@ de 0059, 0061 y 0062 esté preparado. Por eso el orden de trabajo es
 | 0082 | Emitir la fecha de entrega de bienes al transportista en GRE 09 | ✅ | `7a90d4b`; sandbox `T001-10` aceptada con CDR `0` (regla 3617 resuelta) | Ninguna |
 | 0083 | Emitir el transportista (CarrierParty) en GRE 09 | ✅ | `be49be5`; sandbox `T001-9` eliminó la regla 2558 | Ninguna |
 | 0084 | Omitir el vehículo en GRE 09 modalidad 01 sin indicadores | ✅ | `be49be5`; sandbox `T001-10` aceptada con CDR `0` | Ninguna |
+| 0085 | Respetar series y correlativos del ERP con creación automática segura | ✅ | `2a4cba9`; `F005-777` aceptada en BETA con CDR `0`; `F005.next_number=778` y `F001` intacta | Ninguna |
 
 > **Estado del worktree:** 0065 está implementada y verificada localmente en el
 > worktree, pendiente de revisión y commit. Los siguientes cortes deben partir
