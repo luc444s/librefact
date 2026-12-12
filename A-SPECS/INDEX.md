@@ -58,7 +58,9 @@ de 0059, 0061 y 0062 esté preparado. Por eso el orden de trabajo es
 | 0078 | Unificar el entorno fiscal tenant en Configuración | 📝 | A.SPEC en `A-SPECS/0078-configuracion-entorno-fiscal-fuente-verdad.md` | Implementar |
 | 0080 | Compartir credenciales GRE entre los alias BETA/NUBEFACT_SANDBOX | 🟡 | Implementación y verificación local completas; pendiente de commit | Revisar y commitear |
 | 0081 | Usar las credenciales SOL públicas MODDATOS en el sandbox GRE de Nubefact | 🟡 | Implementación y verificación local completas; pendiente de commit | Revisar y commitear |
-| 0082 | Emitir la fecha de entrega de bienes al transportista en GRE 09 | 🟡 | Implementación y verificación local completas; pendiente de commit | Validar emisión sandbox `T001-8` |
+| 0082 | Emitir la fecha de entrega de bienes al transportista en GRE 09 | ✅ | `7a90d4b`; sandbox `T001-10` aceptada con CDR `0` (regla 3617 resuelta) | Ninguna |
+| 0083 | Emitir el transportista (CarrierParty) en GRE 09 | ✅ | `be49be5`; sandbox `T001-9` eliminó la regla 2558 | Ninguna |
+| 0084 | Omitir el vehículo en GRE 09 modalidad 01 sin indicadores | ✅ | `be49be5`; sandbox `T001-10` aceptada con CDR `0` | Ninguna |
 
 > **Estado del worktree:** 0065 está implementada y verificada localmente en el
 > worktree, pendiente de revisión y commit. Los siguientes cortes deben partir
