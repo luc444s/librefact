@@ -178,7 +178,7 @@ final class GreDespatchMapper
             ]);
         }
 
-        if (isset($payload['carrier']) && is_array($payload['carrier'])) {
+        if ($this->emitsCarrier($shipment) && isset($payload['carrier']) && is_array($payload['carrier'])) {
             $carrier = $payload['carrier'];
             if (isset($carrier['doc_type'], $carrier['doc_number'])
                 && trim((string) $carrier['doc_type']) !== ''
@@ -213,6 +213,18 @@ final class GreDespatchMapper
             ->setDestinatario($client)
             ->setEnvio($envio)
             ->setDetails($details);
+    }
+
+    /**
+     * SUNAT rule 3347 forbids CarrierParty in GRE 09 modalidad 02 (private
+     * transport). The legacy ERP sends carrier data anyway, so the mapper
+     * only emits the carrier for modalidad 01 (public transport).
+     *
+     * @param array<string, mixed> $shipment
+     */
+    private function emitsCarrier(array $shipment): bool
+    {
+        return (string) ($shipment['transfer_mode'] ?? '') === '01';
     }
 
     /**

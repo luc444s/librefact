@@ -66,9 +66,10 @@ final class GreDespatchXmlTest extends TestCase
         self::assertStringNotContainsString('<cac:CarrierParty>', $xml);
     }
 
-    public function testIncludesCarrierPartyWhenCarrierPresent(): void
+    public function testIncludesCarrierPartyWhenCarrierPresentInModalidad01(): void
     {
         $payload = $this->payload();
+        $payload['shipment']['transfer_mode'] = '01';
         $payload['carrier'] = [
             'doc_type' => '6',
             'doc_number' => '20512345678',
@@ -85,6 +86,24 @@ final class GreDespatchXmlTest extends TestCase
         );
         self::assertStringContainsString('TRANSPORTISTA PRUEBA SAC', $xml);
         self::assertStringContainsString('<cbc:CompanyID>MTC-1234</cbc:CompanyID>', $xml);
+    }
+
+    public function testOmitsCarrierPartyForModalidad02EvenWithCarrier(): void
+    {
+        $payload = $this->payload();
+        $payload['shipment']['transfer_mode'] = '02';
+        $payload['carrier'] = [
+            'doc_type' => '6',
+            'doc_number' => '20512345678',
+            'name' => 'TRANSPORTISTA PRUEBA SAC',
+            'mtc' => 'MTC-1234',
+        ];
+        $document = (new GreDespatchMapper())->map($payload);
+        $xml = (new GreDespatchXmlBuilder())->build($document);
+
+        self::assertStringNotContainsString('<cac:CarrierParty>', $xml);
+        self::assertStringNotContainsString('20512345678', $xml);
+        self::assertStringNotContainsString('TRANSPORTISTA PRUEBA SAC', $xml);
     }
 
     public function testOmitsVehicleForModalidad01WithoutVehicleIndicators(): void

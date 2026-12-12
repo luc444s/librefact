@@ -57,9 +57,10 @@ final class GreDespatchMapperTest extends TestCase
         self::assertNull($document->getEnvio()->getFecEntregaBienes());
     }
 
-    public function testMapsCarrierToTransportista(): void
+    public function testMapsCarrierToTransportistaForModalidad01(): void
     {
         $payload = $this->payload();
+        $payload['shipment']['transfer_mode'] = '01';
         $payload['carrier'] = [
             'doc_type' => '6',
             'doc_number' => '20512345678',
@@ -75,6 +76,47 @@ final class GreDespatchMapperTest extends TestCase
         self::assertSame('20512345678', $transportista->getNumDoc());
         self::assertSame('TRANSPORTISTA PRUEBA SAC', $transportista->getRznSocial());
         self::assertSame('MTC-1234', $transportista->getNroMtc());
+    }
+
+    public function testIgnoresCarrierForModalidad02(): void
+    {
+        $payload = $this->payload();
+        $payload['shipment']['transfer_mode'] = '02';
+        $payload['carrier'] = [
+            'doc_type' => '6',
+            'doc_number' => '20512345678',
+            'name' => 'TRANSPORTISTA PRUEBA SAC',
+            'mtc' => 'MTC-1234',
+        ];
+
+        $document = (new GreDespatchMapper())->map($payload);
+
+        self::assertNull($document->getEnvio()->getTransportista());
+    }
+
+    public function testKeepsVehicleAndDriverForModalidad02WithCarrier(): void
+    {
+        $payload = $this->payload();
+        $payload['shipment']['transfer_mode'] = '02';
+        $payload['vehicle'] = ['plate' => 'ABC444'];
+        $payload['driver'] = [
+            'doc_type' => '1',
+            'doc_number' => '12345678',
+            'first_name' => 'JUAN',
+            'family_name' => 'PEREZ',
+            'license' => 'Q12345678',
+        ];
+        $payload['carrier'] = [
+            'doc_type' => '6',
+            'doc_number' => '20512345678',
+            'name' => 'TRANSPORTISTA PRUEBA SAC',
+        ];
+
+        $document = (new GreDespatchMapper())->map($payload);
+
+        self::assertNull($document->getEnvio()->getTransportista());
+        self::assertNotNull($document->getEnvio()->getVehiculo());
+        self::assertCount(1, $document->getEnvio()->getChoferes());
     }
 
     public function testLeavesTransportistaEmptyWithoutCarrier(): void
