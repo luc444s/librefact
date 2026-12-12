@@ -18,7 +18,7 @@ import {
 import type { GreCredentialEnvironment, GreCredentialVerification } from "../types";
 
 const SUNAT_PORTAL_URL = "https://e-menu.sunat.gob.pe";
-const APP_NAME = "SYSTUTOR";
+const APP_NAME = "TutoFact";
 
 function verificationMessage(verification: GreCredentialVerification): string {
   if (verification.status === "READY") {
@@ -204,7 +204,7 @@ export function GreCredentialSettings() {
               <h3 className="text-lg font-semibold text-foreground">Conectar con SUNAT</h3>
               <p className="max-w-xl text-sm text-muted-foreground">
                 Configura tu conexión para emitir guías de remisión electrónicas directamente
-                desde SYSTUTOR. Solo necesitas realizar este proceso una vez.
+                desde TutoFact. Solo necesitas realizar este proceso una vez.
               </p>
             </div>
           </div>
@@ -294,7 +294,7 @@ export function GreCredentialSettings() {
           {successMessage ? <Alert title="Conexión con SUNAT">{successMessage}</Alert> : null}
 
           <p className="text-muted-foreground">
-            Solo necesitas realizar este proceso una vez. Al finalizar, SYSTUTOR gestionará
+            Solo necesitas realizar este proceso una vez. Al finalizar, TutoFact gestionará
             automáticamente la conexión con SUNAT.
           </p>
 
@@ -412,7 +412,7 @@ export function GreCredentialSettings() {
           </div>
 
           <p className="text-xs text-muted-foreground">
-            Tus credenciales se almacenarán de forma cifrada. SYSTUTOR gestionará
+            Tus credenciales se almacenarán de forma cifrada. TutoFact gestionará
             automáticamente la conexión con SUNAT.
           </p>
         </div>

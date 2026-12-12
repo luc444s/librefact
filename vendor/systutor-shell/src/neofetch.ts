@@ -18,8 +18,8 @@ export const SYSTUTOR_NEOFETCH = `
            ***************####
               #*#**####***
   ────────────────────────────────────────────
-  Sistema:      SYSTUTOR OSS v0.1
-  Kernel:       SYSTUTOR Kernel 1.0
+  Sistema:      TutoFact v0.1
+  Kernel:       TutoFact Kernel 1.0
   Shell:        Consola Operativa (Monaco)
   Frontend:     React + TypeScript + Tailwind
   DB:           PostgreSQL 16
