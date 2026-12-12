@@ -57,6 +57,73 @@ final class GreDespatchXmlTest extends TestCase
         self::assertStringNotContainsString('<cac:LoadingTransportEvent>', $xml);
     }
 
+    public function testOmitsCarrierPartyWithoutCarrier(): void
+    {
+        $payload = $this->payload();
+        $document = (new GreDespatchMapper())->map($payload);
+        $xml = (new GreDespatchXmlBuilder())->build($document);
+
+        self::assertStringNotContainsString('<cac:CarrierParty>', $xml);
+    }
+
+    public function testIncludesCarrierPartyWhenCarrierPresent(): void
+    {
+        $payload = $this->payload();
+        $payload['carrier'] = [
+            'doc_type' => '6',
+            'doc_number' => '20512345678',
+            'name' => 'TRANSPORTISTA PRUEBA SAC',
+            'mtc' => 'MTC-1234',
+        ];
+        $document = (new GreDespatchMapper())->map($payload);
+        $xml = (new GreDespatchXmlBuilder())->build($document);
+
+        self::assertStringContainsString('<cac:CarrierParty>', $xml);
+        self::assertMatchesRegularExpression(
+            '/<cbc:ID schemeID="6">20512345678<\/cbc:ID>/',
+            $xml
+        );
+        self::assertStringContainsString('TRANSPORTISTA PRUEBA SAC', $xml);
+        self::assertStringContainsString('<cbc:CompanyID>MTC-1234</cbc:CompanyID>', $xml);
+    }
+
+    public function testOmitsVehicleForModalidad01WithoutVehicleIndicators(): void
+    {
+        $payload = $this->payload();
+        $payload['shipment']['transfer_mode'] = '01';
+        $payload['vehicle'] = ['plate' => 'ABC444'];
+        $document = (new GreDespatchMapper())->map($payload);
+        $xml = (new GreDespatchXmlBuilder())->build($document);
+
+        self::assertStringNotContainsString('<cac:TransportEquipment>', $xml);
+        self::assertStringNotContainsString('ABC444', $xml);
+    }
+
+    public function testKeepsVehicleForModalidad02(): void
+    {
+        $payload = $this->payload();
+        $payload['shipment']['transfer_mode'] = '02';
+        $payload['vehicle'] = ['plate' => 'ABC444'];
+        $document = (new GreDespatchMapper())->map($payload);
+        $xml = (new GreDespatchXmlBuilder())->build($document);
+
+        self::assertStringContainsString('<cac:TransportEquipment>', $xml);
+        self::assertStringContainsString('<cbc:ID>ABC444</cbc:ID>', $xml);
+    }
+
+    public function testKeepsVehicleForModalidad01WithM1LIndicator(): void
+    {
+        $payload = $this->payload();
+        $payload['shipment']['transfer_mode'] = '01';
+        $payload['shipment']['indicators'] = ['SUNAT_Envio_IndicadorTrasladoVehiculoM1L'];
+        $payload['vehicle'] = ['plate' => 'ABC444'];
+        $document = (new GreDespatchMapper())->map($payload);
+        $xml = (new GreDespatchXmlBuilder())->build($document);
+
+        self::assertStringContainsString('<cac:TransportEquipment>', $xml);
+        self::assertStringContainsString('<cbc:ID>ABC444</cbc:ID>', $xml);
+    }
+
     public function testSignsBuiltXmlWithCertificate(): void
     {
         $payload = $this->payload();

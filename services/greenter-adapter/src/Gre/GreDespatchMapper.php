@@ -13,6 +13,7 @@ use Greenter\Model\Despatch\DespatchDetail;
 use Greenter\Model\Despatch\Direction;
 use Greenter\Model\Despatch\Driver;
 use Greenter\Model\Despatch\Shipment;
+use Greenter\Model\Despatch\Transportist;
 use Greenter\Model\Despatch\Vehicle;
 use Greenter\Model\TimeZonePe;
 
@@ -25,6 +26,10 @@ final class GreDespatchMapper
 {
     private const TYPES = ['09', '31'];
     private const SERIES_PATTERN = '/^[TV][0-9]{3}$/';
+    private const VEHICLE_INDICATORS = [
+        'SUNAT_Envio_IndicadorTrasladoVehiculoM1L',
+        'SUNAT_Envio_IndicadorVehiculoConductoresTransp',
+    ];
 
     /**
      * @param array<string, mixed> $payload
@@ -150,7 +155,7 @@ final class GreDespatchMapper
             ));
         }
 
-        if (isset($payload['vehicle']) && is_array($payload['vehicle'])) {
+        if (!$this->omitsVehicle($shipment) && isset($payload['vehicle']) && is_array($payload['vehicle'])) {
             $vehicle = (new Vehicle())->setPlaca((string) $payload['vehicle']['plate']);
             if (isset($payload['vehicle']['circulation']) && trim((string) $payload['vehicle']['circulation']) !== '') {
                 $vehicle->setNroCirculacion((string) $payload['vehicle']['circulation']);
@@ -173,6 +178,22 @@ final class GreDespatchMapper
             ]);
         }
 
+        if (isset($payload['carrier']) && is_array($payload['carrier'])) {
+            $carrier = $payload['carrier'];
+            if (isset($carrier['doc_type'], $carrier['doc_number'])
+                && trim((string) $carrier['doc_type']) !== ''
+                && trim((string) $carrier['doc_number']) !== '') {
+                $transportista = (new Transportist())
+                    ->setTipoDoc((string) $carrier['doc_type'])
+                    ->setNumDoc((string) $carrier['doc_number'])
+                    ->setRznSocial((string) ($carrier['name'] ?? ''));
+                if (isset($carrier['mtc']) && trim((string) $carrier['mtc']) !== '') {
+                    $transportista->setNroMtc((string) $carrier['mtc']);
+                }
+                $envio->setTransportista($transportista);
+            }
+        }
+
         $details = [];
         foreach ($payload['items'] as $item) {
             $details[] = (new DespatchDetail())
@@ -192,5 +213,22 @@ final class GreDespatchMapper
             ->setDestinatario($client)
             ->setEnvio($envio)
             ->setDetails($details);
+    }
+
+    /**
+     * SUNAT rule 3354 forbids the vehicle in GRE 09 modalidad 01 unless one of
+     * the vehicle indicators is present.
+     *
+     * @param array<string, mixed> $shipment
+     */
+    private function omitsVehicle(array $shipment): bool
+    {
+        if ((string) ($shipment['transfer_mode'] ?? '') !== '01') {
+            return false;
+        }
+
+        $indicators = array_map('strval', (array) ($shipment['indicators'] ?? []));
+
+        return array_intersect(self::VEHICLE_INDICATORS, $indicators) === [];
     }
 }

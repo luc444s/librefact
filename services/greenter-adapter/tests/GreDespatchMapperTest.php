@@ -57,6 +57,85 @@ final class GreDespatchMapperTest extends TestCase
         self::assertNull($document->getEnvio()->getFecEntregaBienes());
     }
 
+    public function testMapsCarrierToTransportista(): void
+    {
+        $payload = $this->payload();
+        $payload['carrier'] = [
+            'doc_type' => '6',
+            'doc_number' => '20512345678',
+            'name' => 'TRANSPORTISTA PRUEBA SAC',
+            'mtc' => 'MTC-1234',
+        ];
+
+        $document = (new GreDespatchMapper())->map($payload);
+        $transportista = $document->getEnvio()->getTransportista();
+
+        self::assertNotNull($transportista);
+        self::assertSame('6', $transportista->getTipoDoc());
+        self::assertSame('20512345678', $transportista->getNumDoc());
+        self::assertSame('TRANSPORTISTA PRUEBA SAC', $transportista->getRznSocial());
+        self::assertSame('MTC-1234', $transportista->getNroMtc());
+    }
+
+    public function testLeavesTransportistaEmptyWithoutCarrier(): void
+    {
+        $payload = $this->payload();
+
+        $document = (new GreDespatchMapper())->map($payload);
+
+        self::assertNull($document->getEnvio()->getTransportista());
+    }
+
+    public function testOmitsVehicleForModalidad01WithoutVehicleIndicators(): void
+    {
+        $payload = $this->payload();
+        $payload['shipment']['transfer_mode'] = '01';
+        $payload['vehicle'] = ['plate' => 'ABC444'];
+
+        $document = (new GreDespatchMapper())->map($payload);
+
+        self::assertNull($document->getEnvio()->getVehiculo());
+    }
+
+    public function testKeepsVehicleForModalidad02(): void
+    {
+        $payload = $this->payload();
+        $payload['shipment']['transfer_mode'] = '02';
+        $payload['vehicle'] = ['plate' => 'ABC444'];
+
+        $document = (new GreDespatchMapper())->map($payload);
+
+        self::assertNotNull($document->getEnvio()->getVehiculo());
+        self::assertSame('ABC444', $document->getEnvio()->getVehiculo()->getPlaca());
+    }
+
+    /**
+     * @dataProvider vehicleIndicatorProvider
+     */
+    public function testKeepsVehicleForModalidad01WithVehicleIndicator(string $indicator): void
+    {
+        $payload = $this->payload();
+        $payload['shipment']['transfer_mode'] = '01';
+        $payload['shipment']['indicators'] = [$indicator];
+        $payload['vehicle'] = ['plate' => 'ABC444'];
+
+        $document = (new GreDespatchMapper())->map($payload);
+
+        self::assertNotNull($document->getEnvio()->getVehiculo());
+        self::assertSame('ABC444', $document->getEnvio()->getVehiculo()->getPlaca());
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public function vehicleIndicatorProvider(): array
+    {
+        return [
+            'M1L' => ['SUNAT_Envio_IndicadorTrasladoVehiculoM1L'],
+            'VehiculoConductoresTransp' => ['SUNAT_Envio_IndicadorVehiculoConductoresTransp'],
+        ];
+    }
+
     public function testAcceptsTransportista31OnlyWhenMandatoryNodesExist(): void
     {
         $payload = $this->payload();
