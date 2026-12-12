@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import os
-from datetime import datetime
 
 from .contract import ContractError
+from .dates import parse_date
 
 DOC_TYPES = {1: "invoice", 2: "boleta", 3: "credit_note", 4: "debit_note"}
 CUSTOMER_TYPES = {0: "0", 1: "1", 6: "6"}
@@ -59,7 +59,7 @@ def to_adapter(data: dict, issuer_ruc: str) -> dict:
         "tax_authority": {"country": "PE", "code": "SUNAT", "provider": "greenter"},
         "document": {"type": DOC_TYPES[kind], "serie": data["serie"], "number": data["numero"],
                      "currency": "PEN" if int(data.get("moneda", 1)) == 1 else "USD",
-                     "issue_date": datetime.strptime(data["fecha_de_emision"], "%d-%m-%Y").date().isoformat()},
+                     "issue_date": parse_date(data["fecha_de_emision"]).isoformat()},
         "issuer": {"ruc": issuer_ruc, "legal_name": os.getenv("LIBREFACT_SUNAT_ISSUER_LEGAL_NAME", "LIBREFACT BETA TEST"),
                    "address": {"cod_local": os.getenv("LIBREFACT_SUNAT_ISSUER_COD_LOCAL", "0000"),
                                "direccion": os.getenv("LIBREFACT_SUNAT_ISSUER_DIRECCION", "Sin direccion"), "codigo_pais": "PE"}},
@@ -80,8 +80,8 @@ def to_adapter(data: dict, issuer_ruc: str) -> dict:
 
 def _date(value: object, name: str) -> str:
     try:
-        return datetime.strptime(str(value), "%d-%m-%Y").date().isoformat()
-    except ValueError as exc:
+        return parse_date(value).isoformat()
+    except (TypeError, ValueError) as exc:
         raise ContractError(f"{name} debe tener formato DD-MM-YYYY") from exc
 
 

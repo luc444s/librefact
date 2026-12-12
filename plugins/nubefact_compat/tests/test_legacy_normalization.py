@@ -41,5 +41,5 @@ def test_legacy_numeric_coercion_table(raw, expected):
 
 
 def test_strict_profile_still_rejects_legacy_shape():
-    with pytest.raises(ContractError, match="debe tener formato DD-MM-YYYY|serie debe tener cuatro caracteres"):
+    with pytest.raises(ContractError, match="debe ser booleano|serie debe tener cuatro caracteres"):
         normalize(cases()[0][1], profile="strict")

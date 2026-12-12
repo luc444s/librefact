@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime
 from decimal import Decimal, InvalidOperation
+
+from .dates import parse_date
 
 OPERATIONS = {"generar_comprobante", "consultar_comprobante", "generar_anulacion", "consultar_anulacion", "generar_guia", "consultar_guia"}
 GRE_OPERATIONS = {"generar_guia", "consultar_guia"}
@@ -34,8 +35,8 @@ def _normalize(key: str, value):
             raise ContractError(f"{key} debe ser numérico") from exc
     if key in DATE_FIELDS and value not in (None, ""):
         try:
-            datetime.strptime(str(value), "%d-%m-%Y")
-        except ValueError as exc:
+            return parse_date(value).strftime("%d-%m-%Y")
+        except (TypeError, ValueError) as exc:
             raise ContractError(f"{key} debe tener formato DD-MM-YYYY") from exc
     return value
 

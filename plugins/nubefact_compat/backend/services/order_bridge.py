@@ -11,20 +11,21 @@ import base64
 import hashlib
 import json
 import zipfile
-from datetime import date, datetime
+from datetime import date
 from io import BytesIO
 from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, object_session
+from systutor.kernel.auth.models import User
 
 from plugins.configuracion.backend.models import ConfigDocumentSeries
 from plugins.ventas.backend.models import SalesOrder, SalesOrderEvent, SalesOrderItem
 from plugins.ventas.facturacion.backend.models import FiscalEmission
-from systutor.kernel.auth.models import User
 
 from . import mapper
 from .contract import TYPE_CODES, canonical
+from .dates import parse_date
 
 _ROOT = Path(__file__).resolve().parents[4]
 _ACCEPTED = ("ACCEPTED", "ACCEPTED_WITH_OBSERVATIONS")
@@ -47,7 +48,7 @@ def _num(value, default: float = 0.0) -> float:
 
 
 def _issue_date(value) -> date:
-    return datetime.strptime(str(value), "%d-%m-%Y").date()
+    return parse_date(value)
 
 
 def document_type_for(data: dict) -> str | None:

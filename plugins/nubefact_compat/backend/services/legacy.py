@@ -2,24 +2,19 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
+from .dates import parse_date
 
 _TRUE = {"1", "s", "si", "sí", "true"}
 _FALSE = {"", "0", "n", "no", "false"}
 
 
 def _date(value: object, field: str, error_type: type[ValueError]) -> str:
-    raw = str(value).strip()
-    if "T" in raw:
-        raw = raw.split("T", 1)[0]
-    for pattern in ("%d-%m-%Y", "%d/%m/%Y", "%Y-%m-%d", "%Y/%m/%d"):
-        try:
-            return datetime.strptime(raw, pattern).strftime("%d-%m-%Y")
-        except ValueError:
-            pass
-    raise error_type(f"{field} debe tener una fecha válida")
+    try:
+        return parse_date(value).strftime("%d-%m-%Y")
+    except (TypeError, ValueError) as exc:
+        raise error_type(f"{field} debe tener una fecha válida") from exc
 
 
 def _boolean(value: object, field: str, error_type: type[ValueError]) -> bool:
