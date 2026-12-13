@@ -56,6 +56,20 @@ export function canEmitDocument(document: DespatchRead): boolean {
   );
 }
 
+/**
+ * Reenviar is only offered for a rejected guide delivered to SUNAT or for a
+ * guide whose last attempt failed at transport level. Uncertain states stay
+ * blocked to avoid duplicates.
+ */
+export function canResendDocument(document: DespatchRead): boolean {
+  return (
+    !isProductionEnvironment(document.environment) &&
+    ((document.tax_status === "REJECTED" &&
+      document.transport_status === "DELIVERED") ||
+      document.transport_status === "TRANSPORT_ERROR")
+  );
+}
+
 /** Reconcile consults the ticket; it never re-sends a GRE. */
 export function canReconcileDocument(document: DespatchRead): boolean {
   return (

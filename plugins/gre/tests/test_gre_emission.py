@@ -7,7 +7,12 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from plugins.configuracion.backend.certificate_models import ConfigSunatCertificate
-from plugins.gre.backend.errors import GreAdapterTimeout, GreConflict, GreNotFound
+from plugins.gre.backend.errors import (
+    GreAdapterTimeout,
+    GreConflict,
+    GreNotFound,
+    GreNotReady,
+)
 from plugins.gre.backend.models import GreSeries
 from plugins.gre.backend.services import artifacts, documents, series
 from plugins.gre.tests.conftest import ReadyClient
@@ -400,3 +405,216 @@ def test_ambiguous_emit_is_not_resent_and_stays_in_reconciliation(
     assert again.transport_status == "RECONCILING"
     assert again.tax_status == "UNKNOWN"
     assert len(emitted) == 1
+
+
+def test_resend_rejected_delivered_replaces_ticket_and_cdr(
+    db, certificate, document_root, monkeypatch
+):
+    _series(db, certificate["tenant_id"])
+    calls = []
+
+    def first_emit(payload, **_):
+        calls.append(payload)
+        return emit_result("TICKET-1")
+
+    monkeypatch.setattr(documents.adapter_client, "emit_despatch", first_emit)
+    document = documents.create_document(
+        db,
+        tenant_id=certificate["tenant_id"],
+        idempotency_key="resend-rejected",
+        request=despatch_request(),
+        emit=True,
+        preflight_client=ReadyClient(),
+    )
+    monkeypatch.setattr(
+        documents.adapter_client, "despatch_status", lambda payload, **_: status_result("99")
+    )
+    rejected = documents.reconcile_document(
+        db, tenant_id=certificate["tenant_id"], document_id=document.id
+    )
+    assert rejected.tax_status == "REJECTED"
+    assert rejected.transport_status == "DELIVERED"
+    assert rejected.cdr_code == "99"
+
+    def second_emit(payload, **_):
+        calls.append(payload)
+        return emit_result("TICKET-2")
+
+    monkeypatch.setattr(documents.adapter_client, "emit_despatch", second_emit)
+    resent = documents.resend_document(
+        db,
+        tenant_id=certificate["tenant_id"],
+        document_id=document.id,
+        preflight_client=ReadyClient(),
+    )
+
+    assert resent.id == rejected.id
+    assert resent.number == 1
+    assert resent.series == rejected.series
+    assert resent.attempt_count == 2
+    assert resent.ticket == "TICKET-2"
+    assert resent.cdr_code is None
+    assert resent.cdr_description is None
+    assert resent.cdr_observations_json is None
+    assert resent.transport_status == "SENT"
+    assert resent.tax_status == "PENDING"
+    assert len(calls) == 2
+
+
+def test_resend_transport_error_is_allowed_and_increments_attempts(
+    db, certificate, document_root, monkeypatch
+):
+    _series(db, certificate["tenant_id"])
+    calls = []
+
+    def failing_emit(payload, **_):
+        calls.append(payload)
+        raise RuntimeError("transporte caído")
+
+    monkeypatch.setattr(documents.adapter_client, "emit_despatch", failing_emit)
+    document = documents.create_document(
+        db,
+        tenant_id=certificate["tenant_id"],
+        idempotency_key="resend-transport",
+        request=despatch_request(),
+        emit=True,
+        preflight_client=ReadyClient(),
+    )
+    assert document.transport_status == "TRANSPORT_ERROR"
+    assert document.attempt_count == 1
+
+    def successful_emit(payload, **_):
+        calls.append(payload)
+        return emit_result("TICKET-3")
+
+    monkeypatch.setattr(documents.adapter_client, "emit_despatch", successful_emit)
+    resent = documents.resend_document(
+        db,
+        tenant_id=certificate["tenant_id"],
+        document_id=document.id,
+        preflight_client=ReadyClient(),
+    )
+
+    assert resent.id == document.id
+    assert resent.attempt_count == 2
+    assert resent.ticket == "TICKET-3"
+    assert resent.transport_status == "SENT"
+    assert resent.tax_status == "PENDING"
+    assert len(calls) == 2
+
+
+def test_resend_is_blocked_for_accepted_documents(
+    db, certificate, document_root, monkeypatch
+):
+    _series(db, certificate["tenant_id"])
+    calls = []
+    monkeypatch.setattr(
+        documents.adapter_client,
+        "emit_despatch",
+        lambda payload, **_: (calls.append(payload), emit_result())[1],
+    )
+    document = documents.create_document(
+        db,
+        tenant_id=certificate["tenant_id"],
+        idempotency_key="resend-accepted",
+        request=despatch_request(),
+        emit=True,
+        preflight_client=ReadyClient(),
+    )
+    monkeypatch.setattr(
+        documents.adapter_client, "despatch_status", lambda payload, **_: status_result("0")
+    )
+    documents.reconcile_document(
+        db, tenant_id=certificate["tenant_id"], document_id=document.id
+    )
+
+    with pytest.raises(GreConflict) as error:
+        documents.resend_document(
+            db,
+            tenant_id=certificate["tenant_id"],
+            document_id=document.id,
+            preflight_client=ReadyClient(),
+        )
+    assert error.value.code == "DOCUMENT_NOT_RESENDABLE"
+    assert len(calls) == 1
+
+
+def test_resend_is_blocked_for_pending_and_unknown_states(
+    db, certificate, document_root, monkeypatch
+):
+    _series(db, certificate["tenant_id"])
+    monkeypatch.setattr(
+        documents.adapter_client, "emit_despatch", lambda payload, **_: emit_result()
+    )
+    draft = documents.create_document(
+        db,
+        tenant_id=certificate["tenant_id"],
+        idempotency_key="resend-pending",
+        request=despatch_request(),
+        preflight_client=ReadyClient(),
+    )
+
+    with pytest.raises(GreConflict) as pending_error:
+        documents.resend_document(
+            db,
+            tenant_id=certificate["tenant_id"],
+            document_id=draft.id,
+            preflight_client=ReadyClient(),
+        )
+    assert pending_error.value.code == "DOCUMENT_NOT_RESENDABLE"
+
+    uncertain = documents.create_document(
+        db,
+        tenant_id=certificate["tenant_id"],
+        idempotency_key="resend-unknown",
+        request=despatch_request(),
+        emit=True,
+        preflight_client=ReadyClient(),
+    )
+    monkeypatch.setattr(
+        documents.adapter_client, "despatch_status", lambda payload, **_: status_result("42")
+    )
+    documents.reconcile_document(
+        db, tenant_id=certificate["tenant_id"], document_id=uncertain.id
+    )
+    with pytest.raises(GreConflict) as unknown_error:
+        documents.resend_document(
+            db,
+            tenant_id=certificate["tenant_id"],
+            document_id=uncertain.id,
+            preflight_client=ReadyClient(),
+        )
+    assert unknown_error.value.code == "DOCUMENT_NOT_RESENDABLE"
+
+
+def test_resend_never_sends_in_production(
+    db, certificate, document_root, monkeypatch
+):
+    _series(db, certificate["tenant_id"])
+    calls = []
+
+    def failing_emit(payload, **_):
+        calls.append(payload)
+        raise RuntimeError("transporte caído")
+
+    monkeypatch.setattr(documents.adapter_client, "emit_despatch", failing_emit)
+    document = documents.create_document(
+        db,
+        tenant_id=certificate["tenant_id"],
+        idempotency_key="resend-production",
+        request=despatch_request(),
+        emit=True,
+        preflight_client=ReadyClient(),
+    )
+    assert document.transport_status == "TRANSPORT_ERROR"
+    document.environment = "PRODUCTION"
+
+    with pytest.raises(GreNotReady) as error:
+        documents.resend_document(
+            db,
+            tenant_id=certificate["tenant_id"],
+            document_id=document.id,
+            preflight_client=ReadyClient(),
+        )
+    assert error.value.code == "GRE_PRODUCTION_NOT_READY"
+    assert len(calls) == 1

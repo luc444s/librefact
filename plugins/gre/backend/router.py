@@ -187,6 +187,27 @@ def emit_despatch(
 
 
 @router.post(
+    "/despatches/{document_id}/resend",
+    response_model=DespatchRead,
+    dependencies=[MANAGE_DESPATCH],
+)
+def resend_despatch(
+    document_id: str,
+    db: Session = Depends(get_db_session),
+    tenant=Depends(get_current_tenant_context),
+):
+    try:
+        document = documents.resend_document(
+            db, tenant_id=tenant.current_tenant_id, document_id=document_id
+        )
+        db.commit()
+        return document
+    except (GreConflict, GreNotFound, GreNotReady, GrePreflightNotReady, ValueError) as exc:
+        db.rollback()
+        raise _http_error(exc) from exc
+
+
+@router.post(
     "/despatches/{document_id}/reconcile",
     response_model=DespatchRead,
     dependencies=[MANAGE_DESPATCH],

@@ -480,6 +480,72 @@ def emit_document(
     return document
 
 
+def is_resendable(document: GreDocument) -> bool:
+    """Only rejected guides and transport failures can be re-sent manually."""
+    return (
+        document.tax_status == "REJECTED"
+        and document.transport_status == "DELIVERED"
+    ) or document.transport_status == "TRANSPORT_ERROR"
+
+
+def _resend_conflict_message(document: GreDocument) -> str:
+    if document.doc_status == "DRAFT" or document.transport_status == "PENDING":
+        return "La guía aún es un borrador; usa Emitir en lugar de Reenviar."
+    if document.transport_status in ("TIMEOUT", "RECONCILING") or document.tax_status == "UNKNOWN":
+        return "La guía está en un estado incierto; usa Conciliar en lugar de Reenviar."
+    if document.transport_status == "SENT" or document.tax_status == "PENDING":
+        return "La guía tiene un envío pendiente; usa Conciliar en lugar de Reenviar."
+    if document.tax_status in ("ACCEPTED", "ACCEPTED_WITH_OBSERVATIONS"):
+        return "La guía ya fue aceptada por SUNAT; no es reenviable."
+    return "La guía no es reenviable en su estado actual."
+
+
+def resend_document(
+    db: Session,
+    *,
+    tenant_id: str,
+    document_id: str,
+    preflight_client: Any | None = None,
+) -> GreDocument:
+    """Re-send a rejected or transport-failed guide with the persisted snapshot.
+
+    The identity, series, correlative and snapshot are preserved. Previous
+    ticket/CDR data is cleared so the new attempt overwrites the result.
+    """
+    document = get_document(db, tenant_id=tenant_id, document_id=document_id)
+    if document is None:
+        raise GreNotFound("Guía GRE no encontrada", code="DOCUMENT_NOT_FOUND")
+    if document.environment in {"PRODUCTION", "SUNAT_PRODUCTION"}:
+        raise GreNotReady(
+            "La emisión GRE contra producción no está habilitada en este corte.",
+            code="GRE_PRODUCTION_NOT_READY",
+        )
+    if not is_resendable(document):
+        raise GreConflict(
+            _resend_conflict_message(document), code="DOCUMENT_NOT_RESENDABLE"
+        )
+
+    ruc, _ = preflight.require_ready(
+        db, tenant_id=tenant_id, environment_value=document.environment, client=preflight_client
+    )
+    if ruc != document.issuer_ruc:
+        raise GreConflict(
+            "El RUC del documento no coincide con el certificado del tenant.",
+            code="ISSUER_IDENTITY_MISMATCH",
+        )
+
+    document.ticket = None
+    document.cdr_code = None
+    document.cdr_description = None
+    document.cdr_observations_json = None
+    document.response_json = None
+    document.tax_status = "PENDING"
+    document.transport_status = "PENDING"
+    document.doc_status = "ISSUED"
+    _emit(db, document)
+    return document
+
+
 def _apply_status_result(document: GreDocument, result: dict) -> None:
     _persist_artifacts(document, result)
     document.response_json = _canonical(result)

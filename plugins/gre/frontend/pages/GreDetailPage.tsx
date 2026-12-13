@@ -18,6 +18,7 @@ import {
   getGrePreview,
   greKeys,
   reconcileDespatch,
+  resendDespatch,
 } from "../api";
 import { saveArtifact } from "../form/artifacts";
 import {
@@ -30,6 +31,7 @@ import {
   buildTimeline,
   canEmitDocument,
   canReconcileDocument,
+  canResendDocument,
   documentLabel,
   transportStatusLabel,
 } from "../form/display";
@@ -124,6 +126,20 @@ export function GreDetailPage({
     },
   });
 
+  const resendMutation = useMutation({
+    mutationFn: () => resendDespatch(id),
+    onSuccess: (next) => {
+      setActionError(null);
+      storeDocument(next);
+    },
+    onError: (error) => {
+      setActionError(
+        error instanceof Error ? error.message : "No se pudo reenviar la guía.",
+      );
+      documentQuery.refetch();
+    },
+  });
+
   const reconcileMutation = useMutation({
     mutationFn: () => reconcileDespatch(id),
     onSuccess: (next) => {
@@ -184,7 +200,7 @@ export function GreDetailPage({
   const artifacts = availableArtifacts(document);
   const production = isProductionEnvironment(document.environment);
   const uncertain =
-    ["TIMEOUT", "RECONCILING", "TRANSPORT_ERROR"].includes(document.transport_status) ||
+    ["TIMEOUT", "RECONCILING"].includes(document.transport_status) ||
     document.tax_status === "UNKNOWN";
   const guideHtml = previewQuery.data ? buildGreGuideHtml(previewQuery.data) : "";
 
@@ -214,6 +230,16 @@ export function GreDetailPage({
           {canManage && canEmitDocument(document) && !emissionAttempted ? (
             <Button type="button" onClick={() => emitMutation.mutate()} disabled={emitMutation.isPending || production}>
               {emitMutation.isPending ? "Emitiendo..." : "Emitir GRE"}
+            </Button>
+          ) : null}
+          {canManage && canResendDocument(document) ? (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => resendMutation.mutate()}
+              disabled={resendMutation.isPending}
+            >
+              {resendMutation.isPending ? "Reenviando..." : "Reenviar"}
             </Button>
           ) : null}
           {canManage && canReconcileDocument(document) ? (

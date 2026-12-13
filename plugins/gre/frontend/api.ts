@@ -88,6 +88,14 @@ export function emitDespatch(id: string): Promise<DespatchRead> {
   );
 }
 
+/** Re-sends a rejected or transport-failed GRE with its persisted snapshot. */
+export function resendDespatch(id: string): Promise<DespatchRead> {
+  return apiRequest<DespatchRead>(
+    `${GRE_BASE}/despatches/${encodeURIComponent(id)}/resend`,
+    { method: "POST" },
+  );
+}
+
 /** Consults the existing ticket. Never re-sends the GRE. */
 export function reconcileDespatch(id: string): Promise<DespatchRead> {
   return apiRequest<DespatchRead>(
