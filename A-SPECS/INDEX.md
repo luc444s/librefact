@@ -1,6 +1,6 @@
 # Índice vivo — módulo fiscal SUNAT
 
-> Última actualización: 2026-12-04.
+> Última actualización: 2026-12-12.
 > Este archivo es el punto de entrada para no perder el hilo del módulo fiscal.
 > Se actualiza al cerrar cada A.SPEC: estado, commit y siguiente corte.
 
@@ -64,6 +64,7 @@ de 0059, 0061 y 0062 esté preparado. Por eso el orden de trabajo es
 | 0085 | Respetar series y correlativos del ERP con creación automática segura | ✅ | `2a4cba9`; `F005-777` aceptada en BETA con CDR `0`; `F005.next_number=778` y `F001` intacta | Ninguna |
 | 0086 | Ignorar el carrier legacy en GRE 09 modalidad 02 | ✅ | `70bbaa8`; `T002-30` aceptada con CDR `0` usando el payload legacy con transportista | Ninguna |
 | 0087 | Ver la guía GRE en HTML y descargar PDF desde el modal | ✅ | `78c8887`; endpoint preview + iframe sandbox + jsPDF; pytest GRE y tsc OK | Ninguna |
+| 0088 | Reenvío manual de una GRE rechazada o con error de transporte | ✅ | `60cd7ce`; `T002-29` (rechazada por 3347) reenviada y aceptada con CDR `0` | Ninguna |
 
 > **Estado del worktree:** 0065 está implementada y verificada localmente en el
 > worktree, pendiente de revisión y commit. Los siguientes cortes deben partir
