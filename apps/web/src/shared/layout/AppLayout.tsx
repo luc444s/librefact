@@ -5,6 +5,7 @@ import { useAuthBootstrap } from "../../features/auth/useAuthBootstrap";
 import { useAuthStore } from "../../features/auth/store";
 import { FloatingUiModeSwitch } from "../../features/shell/FloatingUiModeSwitch";
 import { useUiModeStore } from "../../features/shell/ui-mode-store";
+import { FiscalOnboardingGate } from "../../features/onboarding/FiscalOnboardingGate";
 import { Sidebar } from "./Sidebar";
 import { ThemeToggle } from "./theme-toggle";
 
@@ -74,25 +75,27 @@ export function AppLayout() {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden" onTouchStart={handleSidebarTouchStart} onTouchMove={handleSidebarTouchMove}>
-      {!isDynamic ? (
-        <div className="hidden h-screen w-60 shrink-0 md:block">
-          <Sidebar />
+    <FiscalOnboardingGate>
+      <div className="flex h-screen overflow-hidden" onTouchStart={handleSidebarTouchStart} onTouchMove={handleSidebarTouchMove}>
+        {!isDynamic ? (
+          <div className="hidden h-screen w-60 shrink-0 md:block">
+            <Sidebar />
+          </div>
+        ) : null}
+
+        {!isDynamic ? <MobileSidebar open={isNavOpen} onClose={() => setIsNavOpen(false)} /> : null}
+        {!isDynamic ? <MenuButton className="md:hidden" onClick={() => setIsNavOpen(true)} /> : null}
+
+        <FloatingUiModeSwitch />
+
+        <div className="flex h-screen min-w-0 flex-1 flex-col overflow-y-auto">
+          <main className="flex-1 px-4 py-6 lg:px-6">
+            {isModalRoute ? lastModuleRef.current : outlet}
+            {isModalRoute ? outlet : null}
+          </main>
         </div>
-      ) : null}
-
-      {!isDynamic ? <MobileSidebar open={isNavOpen} onClose={() => setIsNavOpen(false)} /> : null}
-      {!isDynamic ? <MenuButton className="md:hidden" onClick={() => setIsNavOpen(true)} /> : null}
-
-      <FloatingUiModeSwitch />
-
-      <div className="flex h-screen min-w-0 flex-1 flex-col overflow-y-auto">
-        <main className="flex-1 px-4 py-6 lg:px-6">
-          {isModalRoute ? lastModuleRef.current : outlet}
-          {isModalRoute ? outlet : null}
-        </main>
       </div>
-    </div>
+    </FiscalOnboardingGate>
   );
 }
 

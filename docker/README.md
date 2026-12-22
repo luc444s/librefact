@@ -104,6 +104,89 @@ docker compose up -d --build --force-recreate app greenter-adapter sunat-worker
 `sunat-worker` declara `depends_on.app.restart: true`, por lo que Compose
 también lo reinicia cuando `app` se recrea dentro de la misma operación.
 
+## Onboarding fiscal automático
+
+El onboarding fiscal automático (A.SPEC 0090) provisiona el usuario
+secundario SUNAT con Playwright y luego importa el certificado del tenant. Para
+que un despliegue quede operativo, revisa lo siguiente antes de exponer la
+pantalla de bienvenida:
+
+### Variables
+
+- `LIBREFACT_ONBOARDING_SECONDARY_TIPO_DOC` (`1` = DNI por defecto; `4` carné
+  de extranjería, `7` pasaporte).
+- `LIBREFACT_ONBOARDING_SECONDARY_DNI` (obligatorio; el número de documento).
+- `LIBREFACT_ONBOARDING_SECONDARY_NOMBRES` y
+  `LIBREFACT_ONBOARDING_SECONDARY_APELLIDOS` (obligatorios solo si el tipo de
+  documento no es DNI).
+- `LIBREFACT_ONBOARDING_SECONDARY_EMAIL` (opcional; si falta se usa el email del
+  usuario autenticado que completa el onboarding).
+- `LIBREFACT_ONBOARDING_SECONDARY_USER` (obligatorio; usuario SOL secundario de
+  exactamente 8 caracteres).
+- `LIBREFACT_ONBOARDING_SECONDARY_PASS` (obligatorio; clave de 8 a 12
+  caracteres admitidos por SUNAT).
+- `LIBREFACT_ONBOARDING_TIMEOUT_SECONDS` (timeout de la provisión; por defecto
+  `300`, nginx cubre hasta 600s).
+- `LIBREFACT_AUTOMATION_PYTHON` (intérprete que ejecuta `automation/`; si falta
+  usa `automation/.venv/bin/python` y luego el Python de la app).
+
+No guardes estos valores en el repositorio; configúralos en `.env` por
+despliegue. El preflight nunca imprime sus valores.
+
+### Red `egress`
+
+El servicio `app` debe pertenecer a las redes `default` y `egress` de
+`docker-compose.yml`. `default` es interna; `egress` es la que permite salir
+por HTTPS hacia `e-menu.sunat.gob.pe` (SUNAT) y `cdt.reniec.gob.pe` (Reniec).
+Sin `egress`, la provisión del usuario secundario falla por falta de
+conectividad.
+
+### Rebuild y migración
+
+La imagen `app` instala Playwright con Firefox y copia el script de preflight.
+Tras cambiar variables o código, recrea los contenedores afectados (incluido
+`sunat-worker`):
+
+```bash
+docker compose up -d --build
+# o, si solo cambias app/adaptador:
+docker compose up -d --build --force-recreate app greenter-adapter sunat-worker
+```
+
+El entrypoint de `app` aplica las migraciones del core y de los plugins al
+arrancar, incluida la migración `0010` de `configuracion` que crea
+`cfg_fiscal_onboarding`. No hace falta ejecutarla a mano.
+
+### Preflight de despliegue
+
+El script `scripts/onboarding-deploy-check.py` es de solo lectura: no autentica
+en SUNAT ni crea usuarios, requests o certificados. Verifica la configuración
+de la identidad secundaria, que el intérprete de automatización importe
+Playwright y tenga Firefox, que el adaptador responda, que la migración `0010`
+esté aplicada y (salvo `--skip-network`) la salida HTTPS hacia SUNAT y Reniec.
+
+```bash
+docker compose exec app python /app/scripts/onboarding-deploy-check.py
+# salida JSON o sin chequeo de red:
+docker compose exec app python /app/scripts/onboarding-deploy-check.py --json
+docker compose exec app python /app/scripts/onboarding-deploy-check.py --skip-network
+```
+
+Devuelve `0` solo si todos los checks pasan y `1` si alguno falla. `--timeout`
+ajusta el timeout en segundos (por defecto 10). La salida no incluye
+contraseñas, DNI ni URLs con credenciales.
+
+### Prueba manual real de onboarding
+
+Con el preflight en verde:
+
+1. Usa un tenant sin certificado configurado (aparecerá la pantalla de
+   bienvenida).
+2. Entra con un usuario que tenga el permiso `configuracion.certificate.manage`.
+3. Completa RUC, usuario SOL y contraseña SOL del tenant.
+4. Espera a que termine la provisión y confirma que el certificado aparece en
+   Configuración.
+
 ## Comandos útiles
 
 ```bash

@@ -54,3 +54,65 @@
 .fiscal-dialog-overlay-top {
   z-index: 1300;
 }
+
+/* Onboarding fiscal: barra indeterminada y pulso de paso, sin emojis. */
+.onboarding-progress {
+  position: relative;
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: hsl(var(--muted));
+}
+
+.onboarding-progress-bar {
+  position: absolute;
+  inset-block: 0;
+  width: 38%;
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    hsl(var(--primary)),
+    transparent
+  );
+  animation: onboarding-progress-slide 1.8s ease-in-out infinite;
+}
+
+.onboarding-step-dot {
+  animation: onboarding-step-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes onboarding-progress-slide {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+@keyframes onboarding-step-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onboarding-progress-bar {
+    width: 100%;
+    transform: none;
+    opacity: 0.5;
+    animation: none;
+  }
+
+  .onboarding-step-dot {
+    animation: none;
+    opacity: 1;
+  }
+}

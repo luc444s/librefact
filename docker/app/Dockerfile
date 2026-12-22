@@ -25,7 +25,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONPATH=/app:/app/vendor/systutor-core:/app/vendor/systutor-core/src
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libpq5 nginx \
+    && apt-get install -y --no-install-recommends libpq5 nginx openssl \
     && rm -rf /var/lib/apt/lists/* \
     && rm -f /etc/nginx/sites-enabled/default
 
@@ -33,15 +33,22 @@ WORKDIR /app
 
 COPY vendor/systutor-core /app/vendor/systutor-core
 COPY plugins /app/plugins
+# Solo código de automation: nunca .env, state/ ni .venv en la imagen.
+COPY automation/*.py /app/automation/
+COPY automation/requirements.txt /app/automation/requirements.txt
 COPY docker/app/init.py /app/docker/app/init.py
 COPY docker/app/seed.json /app/docker/app/seed.json
 COPY docker/app/entrypoint.sh /app/docker/app/entrypoint.sh
 COPY scripts/bootstrap-env.py /app/scripts/bootstrap-env.py
+COPY scripts/onboarding-deploy-check.py /app/scripts/onboarding-deploy-check.py
 COPY docker/app/nginx.conf /etc/nginx/conf.d/default.conf
 
 RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -e ./vendor/systutor-core httpx "psycopg[binary]" \
         "fastapi==0.165.0" "opentelemetry-api==1.45.3" \
+        -r ./automation/requirements.txt \
+    && python -m playwright install --with-deps firefox \
+    && rm -rf /var/lib/apt/lists/* \
     && chmod +x /app/docker/app/entrypoint.sh /app/scripts/bootstrap-env.py \
     && mkdir -p /app/storage
 
