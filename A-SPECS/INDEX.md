@@ -65,8 +65,8 @@ de 0059, 0061 y 0062 esté preparado. Por eso el orden de trabajo es
 | 0086 | Ignorar el carrier legacy en GRE 09 modalidad 02 | ✅ | `70bbaa8`; `T002-30` aceptada con CDR `0` usando el payload legacy con transportista | Ninguna |
 | 0087 | Ver la guía GRE en HTML y descargar PDF desde el modal | ✅ | `78c8887`; endpoint preview + iframe sandbox + jsPDF; pytest GRE y tsc OK | Ninguna |
 | 0088 | Reenvío manual de una GRE rechazada o con error de transporte | ✅ | `60cd7ce`; `T002-29` (rechazada por 3347) reenviada y aceptada con CDR `0` | Ninguna |
-| 0090 | Onboarding fiscal automático multi-usuario por tenant (Playwright aislado, certificado y compuerta UI) | 🟡 | Implementación local + verificación local; pendiente de commit | Revisar diff y commitear |
-| 0091 | Preflight de despliegue del onboarding fiscal y documentación operativa | 🟡 | Implementación local + verificación local; pendiente de commit | Revisar diff y commitear |
+| 0090 | Onboarding fiscal automático multi-usuario por tenant (Playwright aislado, certificado y compuerta UI) | ✅ | `93a24c8`; backend, automatización, UI con espera animada, tests locales y preflight | Desplegar y validar onboarding real | 
+| 0091 | Preflight de despliegue del onboarding fiscal y documentación operativa | ✅ | `93a24c8`; `scripts/onboarding-deploy-check.py`, tests y documentación Docker | Desplegar y validar onboarding real |
 
 > **Estado del worktree:** 0065 está implementada y verificada localmente en el
 > worktree, pendiente de revisión y commit. Los siguientes cortes deben partir

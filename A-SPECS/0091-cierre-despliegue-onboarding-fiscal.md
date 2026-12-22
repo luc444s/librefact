@@ -245,19 +245,19 @@ structural_constraints:
 - Requirement: Cerrar el despliegue del onboarding fiscal con un preflight reproducible, documentación operativa y sin cambios de comportamiento.
 - owner: agente implementador
 - approver: Lucas (humano solicitante)
-- Commit:
+- Commit: 93a24c8461dfb372c1adcd8b52218cb655a4fbd2
 - Deployment:
 
 ## Definition of Done
 
-- [ ] Objective satisfied
-- [ ] Scope respected
-- [ ] Contract satisfied
-- [ ] Independent falsable truth exists now
-- [ ] Invariants preserved
-- [ ] Verification passed
-- [ ] Rollback / compensation is honest
-- [ ] Composition checks passed when applicable
-- [ ] No unrelated changes
-- [ ] Structural constraints respected
-- [ ] Traceability established
+- [x] Objective satisfied
+- [x] Scope respected
+- [x] Contract satisfied
+- [x] Independent falsable truth exists now
+- [x] Invariants preserved
+- [x] Verification passed
+- [x] Rollback / compensation is honest
+- [x] Composition checks passed when applicable
+- [x] No unrelated changes
+- [x] Structural constraints respected
+- [x] Traceability established
