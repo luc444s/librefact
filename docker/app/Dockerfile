@@ -31,11 +31,22 @@ RUN apt-get update \
 
 WORKDIR /app
 
+# Las dependencias pesadas (Playwright + Firefox + wheels) se instalan antes de
+# copiar plugins/automation/frontend: así los deploys que solo cambian código
+# reutilizan la capa cacheada y no vuelven a descargar cientos de MB.
 COPY vendor/systutor-core /app/vendor/systutor-core
-COPY plugins /app/plugins
-# Solo código de automation: nunca .env, state/ ni .venv en la imagen.
-COPY automation/*.py /app/automation/
 COPY automation/requirements.txt /app/automation/requirements.txt
+
+RUN pip install --no-cache-dir --upgrade pip \
+    && pip install --no-cache-dir -e ./vendor/systutor-core httpx "psycopg[binary]" \
+        "fastapi==0.165.0" "opentelemetry-api==1.45.3" \
+        -r ./automation/requirements.txt \
+    && python -m playwright install --with-deps firefox \
+    && rm -rf /var/lib/apt/lists/*
+
+# Solo código de automation: nunca .env, state/ ni .venv en la imagen.
+COPY plugins /app/plugins
+COPY automation/*.py /app/automation/
 COPY docker/app/init.py /app/docker/app/init.py
 COPY docker/app/seed.json /app/docker/app/seed.json
 COPY docker/app/entrypoint.sh /app/docker/app/entrypoint.sh
@@ -43,13 +54,7 @@ COPY scripts/bootstrap-env.py /app/scripts/bootstrap-env.py
 COPY scripts/onboarding-deploy-check.py /app/scripts/onboarding-deploy-check.py
 COPY docker/app/nginx.conf /etc/nginx/conf.d/default.conf
 
-RUN pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir -e ./vendor/systutor-core httpx "psycopg[binary]" \
-        "fastapi==0.165.0" "opentelemetry-api==1.45.3" \
-        -r ./automation/requirements.txt \
-    && python -m playwright install --with-deps firefox \
-    && rm -rf /var/lib/apt/lists/* \
-    && chmod +x /app/docker/app/entrypoint.sh /app/scripts/bootstrap-env.py \
+RUN chmod +x /app/docker/app/entrypoint.sh /app/scripts/bootstrap-env.py \
     && mkdir -p /app/storage
 
 COPY --from=frontend /src/apps/web/dist /usr/share/nginx/html
