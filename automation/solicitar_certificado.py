@@ -49,6 +49,7 @@ class CertificadoPendienteError(CertificadoError):
 
 def _escribir_busqueda(page: Page, timeout_ms: int) -> None:
     search = page.locator("#txtBusca")
+    search.wait_for(state="visible", timeout=timeout_ms)
     search.click(timeout=timeout_ms)
     search.fill("")
     search.press_sequentially(MENU_SEARCH_TERM, delay=90)

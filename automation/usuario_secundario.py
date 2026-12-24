@@ -250,7 +250,7 @@ def _credenciales_sesion(
 def _menu_visible(page: Page, timeout_ms: int) -> bool:
     try:
         page.wait_for_selector(
-            f"#{USUARIO_MENU_ID}", timeout=max(1_000, min(timeout_ms, 15_000))
+            "#txtBusca", state="visible", timeout=max(1_000, min(timeout_ms, 15_000))
         )
         return True
     except Exception:  # noqa: BLE001 - timeout o navegación en curso
@@ -263,7 +263,7 @@ def _asegurar_menu(
     timeout_ms: int,
     credenciales: tuple[str, str, str] | None = None,
 ) -> None:
-    """Abre el menú SOL; si la sesión caducó, inicia sesión de nuevo."""
+    """Abre el menú SOL principal; si la sesión caducó, inicia sesión de nuevo."""
     from .iniciar_sesion import iniciar_sesion
 
     if "MenuInternet.htm" in page.url and _menu_visible(page, 5_000):
@@ -284,6 +284,10 @@ def _asegurar_menu(
         timeout_ms=timeout_ms,
     ):
         raise UsuarioSecundarioError("No se pudo iniciar sesión en SUNAT")
+    if not _menu_visible(page, timeout_ms):
+        raise UsuarioSecundarioError(
+            "El menú principal de SUNAT no mostró el buscador de opciones."
+        )
 
 
 def abrir_lista_usuarios(
