@@ -229,6 +229,20 @@ def test_concurrent_simulated_runs_are_isolated_by_workdir_and_result(
     )["ruc"]
 
 
+def test_extraer_enlace_conserva_el_token_completo_con_guiones() -> None:
+    from automation.enlaces import extraer_enlace
+
+    texto = (
+        "El enlace de descarga es: "
+        "https://cdt.reniec.gob.pe/DHZ-jzYOrTdFyd7cekJWEenvSpc "
+        "y estará disponible hasta el 23/01/2027."
+    )
+    assert (
+        extraer_enlace(texto)
+        == "https://cdt.reniec.gob.pe/DHZ-jzYOrTdFyd7cekJWEenvSpc"
+    )
+
+
 def test_sanitize_text_masks_known_and_assigned_secrets() -> None:
     message = onboarding.sanitize_text(
         "error sol_password=Abc12345 password: 'OtraClave'",

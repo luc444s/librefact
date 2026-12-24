@@ -9,7 +9,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import re
 import subprocess
 import tempfile
 import time
@@ -17,6 +16,7 @@ from pathlib import Path
 
 from playwright.sync_api import BrowserContext, Frame, Page
 
+from .enlaces import extraer_enlace
 from .usuario_secundario import (
     UsuarioSecundarioError,
     _asegurar_menu,
@@ -30,7 +30,6 @@ RESULT_TEXT = "Solicitar Certificado Digital Tributario"
 CDT_FRAME_MARKER = "SolicitudCDT"
 TERMS_CHECKBOX = "#chkAcepTermimo"
 SUBMIT_BUTTON = "#btnEnviar"
-CDT_LINK_RE = re.compile(r"https://cdt\.reniec\.gob\.pe/[A-Za-z0-9]+")
 DEFAULT_STORE_ROOT = Path(__file__).resolve().parent.parent / "secrets" / "sunat"
 
 logger = logging.getLogger(__name__)
@@ -177,12 +176,6 @@ def preparar_solicitud(
     if frame.locator(SUBMIT_BUTTON).count():
         logger.info("Formulario CDT listo; 'Enviar Solicitud' no fue pulsado")
     return datos, ya_estaba
-
-
-def extraer_enlace(texto: str) -> str | None:
-    """Extrae el enlace de descarga del CDT de la respuesta de SUNAT."""
-    match = CDT_LINK_RE.search(texto or "")
-    return match.group(0) if match else None
 
 
 def _openssl_pkcs12(argumentos: list[str], password: str) -> None:
