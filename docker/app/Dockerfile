@@ -25,7 +25,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONPATH=/app:/app/vendor/systutor-core:/app/vendor/systutor-core/src
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libpq5 nginx openssl \
+    && apt-get install -y --no-install-recommends libatomic1 libpq5 nginx openssl \
     && rm -rf /var/lib/apt/lists/* \
     && rm -f /etc/nginx/sites-enabled/default
 
