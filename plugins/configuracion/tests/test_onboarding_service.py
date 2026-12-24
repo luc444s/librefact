@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import base64
+import threading
+import time
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
@@ -26,6 +28,7 @@ from plugins.configuracion.backend.onboarding_services import (
     OnboardingError,
     get_onboarding,
     start_onboarding,
+    start_onboarding_async,
 )
 from plugins.configuracion.backend.onboarding_runner import (
     OnboardingRunnerError,
@@ -153,6 +156,14 @@ class FakeSession:
         if row in self.cert_rows:
             self.cert_rows.remove(row)
 
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, traceback):
+        if exc_type is not None:
+            self.rollback()
+        return False
+
 
 class FakeClient:
     def __init__(self, *, error: Exception | None = None, events: list | None = None) -> None:
@@ -234,6 +245,43 @@ def _secondary_env(monkeypatch):
     monkeypatch.setenv("LIBREFACT_ONBOARDING_SECONDARY_USER", "BOT12345")
     monkeypatch.setenv("LIBREFACT_ONBOARDING_SECONDARY_PASS", "BotSecret9")
     monkeypatch.setenv("LIBREFACT_ONBOARDING_TIMEOUT_SECONDS", "30")
+
+
+def test_start_onboarding_async_returns_running_and_finishes_in_background() -> None:
+    db = FakeSession()
+    started = threading.Event()
+    release = threading.Event()
+
+    class BlockingRunner:
+        def __call__(self, payload, *, timeout_seconds=None, secrets=()):
+            started.set()
+            assert release.wait(timeout=5)
+            return _success_result()
+
+    status = start_onboarding_async(
+        db,
+        tenant_id="tenant-a",
+        authenticated_email="owner@example.com",
+        ruc="20123456789",
+        sol_user="PRIMARY1",
+        sol_password="PrimarySecret123",
+        session_factory=lambda: db,
+        runner=BlockingRunner(),
+        client=FakeClient(),
+    )
+
+    assert status.status == "RUNNING"
+    assert status.required is True
+    assert status.certificate_configured is False
+    assert started.wait(timeout=2)
+    release.set()
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline and not db.cert_rows:
+        time.sleep(0.01)
+
+    assert db.cert_rows[0].ruc == "20123456789"
+    assert db.onboarding_rows[0].status == "COMPLETED"
+    assert db.onboarding_rows[0].secondary_user == "BOT12345"
 
 
 def test_get_status_required_without_certificate_and_false_with_certificate() -> None:

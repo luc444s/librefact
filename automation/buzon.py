@@ -33,7 +33,8 @@ def _paginas(page: Page) -> list[Page]:
     return pages or [page]
 
 
-def _enlace_visible(page: Page) -> str | None:
+def buscar_enlace_en_pagina(page: Page) -> str | None:
+    """Busca un enlace CDT en las páginas/frames ya abiertos, sin navegar."""
     for current in _paginas(page):
         for frame in current.frames:
             try:
@@ -94,13 +95,13 @@ def buscar_enlace_cdt_en_buzon(
     page.wait_for_timeout(1_000)
     mensaje_abierto = False
     while time.monotonic() < deadline:
-        enlace = _enlace_visible(page)
+        enlace = buscar_enlace_en_pagina(page)
         if enlace:
             return enlace
         if not mensaje_abierto:
             mensaje_abierto = _clic_visible(page, MENSAJE_CDT_RE)
         page.wait_for_timeout(500)
-    return _enlace_visible(page)
+    return buscar_enlace_en_pagina(page)
 
 
-__all__ = ["buscar_enlace_cdt_en_buzon"]
+__all__ = ["buscar_enlace_cdt_en_buzon", "buscar_enlace_en_pagina"]

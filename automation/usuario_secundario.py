@@ -552,7 +552,18 @@ def _cerrar_alertas(frame: Frame) -> None:
 
 
 def _usuario_existe(lista: Frame, usuario: str) -> bool:
-    return lista.get_by_role("link", name=usuario, exact=True).count() > 0
+    if lista.get_by_role("link", name=usuario, exact=True).count() > 0:
+        return True
+    try:
+        return bool(
+            lista.evaluate(
+                "(u) => Array.from(document.querySelectorAll('a, td')).some("
+                "el => (el.textContent || '').trim() === u)",
+                usuario,
+            )
+        )
+    except Exception:  # noqa: BLE001 - frame en transición
+        return False
 
 
 def abrir_modificacion(
@@ -699,6 +710,12 @@ def provisionar_usuario_secundario(
         return resultados, creado, {}
 
     usuario = datos.usuario
+    if not creado and all(item.ya_estaba for item in resultados):
+        logger.info(
+            "El usuario %s ya existe con los permisos completos; no se vuelve a guardar",
+            usuario,
+        )
+        return resultados, creado, {}
     guardar_permisos(page, asignacion, timeout_ms=timeout_ms)
     estado = verificar_permisos(
         page, usuario, timeout_ms=timeout_ms

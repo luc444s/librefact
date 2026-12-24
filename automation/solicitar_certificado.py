@@ -16,13 +16,13 @@ from pathlib import Path
 
 from playwright.sync_api import BrowserContext, Frame, Page
 
+from .buzon import buscar_enlace_en_pagina
 from .enlaces import extraer_enlace
 from .usuario_secundario import (
     UsuarioSecundarioError,
     _asegurar_menu,
     _cerrar_alertas,
     _retry,
-    _wait_for_frame,
 )
 
 MENU_SEARCH_TERM = "cert"
@@ -37,6 +37,14 @@ logger = logging.getLogger(__name__)
 
 class CertificadoError(UsuarioSecundarioError):
     pass
+
+
+class CertificadoPendienteError(CertificadoError):
+    """SUNAT ya tiene una solicitud CDT y muestra su enlace en el Buzón."""
+
+    def __init__(self, enlace: str) -> None:
+        super().__init__("SUNAT mostró una solicitud CDT existente en el Buzón.")
+        self.enlace = enlace
 
 
 def _escribir_busqueda(page: Page, timeout_ms: int) -> None:
@@ -78,11 +86,23 @@ def abrir_solicitud(
 
     _retry(f"abrir '{RESULT_TEXT}'", _click, attempts=3)
 
-    return _wait_for_frame(
-        page,
-        lambda frame: CDT_FRAME_MARKER in frame.url
-        and frame.locator(TERMS_CHECKBOX).count() > 0,
-        timeout_ms=timeout_ms,
+    deadline = time.monotonic() + (timeout_ms / 1_000)
+    while time.monotonic() < deadline:
+        for frame in page.frames:
+            try:
+                if (
+                    CDT_FRAME_MARKER in frame.url
+                    and frame.locator(TERMS_CHECKBOX).count() > 0
+                ):
+                    return frame
+            except Exception:  # noqa: BLE001 - frame en transición
+                continue
+        enlace = buscar_enlace_en_pagina(page)
+        if enlace:
+            raise CertificadoPendienteError(enlace)
+        page.wait_for_timeout(500)
+    raise CertificadoError(
+        "No se cargó el formulario de solicitud CDT de SUNAT"
     )
 
 
@@ -299,6 +319,7 @@ def descargar_y_guardar(
 __all__ = [
     "CDT_FRAME_MARKER",
     "CertificadoError",
+    "CertificadoPendienteError",
     "TERMS_CHECKBOX",
     "abrir_solicitud",
     "aceptar_terminos",

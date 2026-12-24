@@ -207,6 +207,7 @@ def _ejecutar_navegador(
     from .iniciar_sesion import iniciar_sesion
     from .solicitar_certificado import (
         CertificadoError,
+        CertificadoPendienteError,
         descargar_y_guardar,
         enviar_solicitud,
         extraer_enlace,
@@ -308,15 +309,22 @@ def _ejecutar_navegador(
                     p12_bytes = None
 
                 if p12_bytes is None:
-                    _, _ = preparar_solicitud(
-                        page,
-                        timeout_ms=timeout_ms,
-                        aceptar=True,
-                        credenciales=credenciales,
-                    )
-                    frame = next(f for f in page.frames if "SolicitudCDT" in f.url)
-                    _, respuesta = enviar_solicitud(page, frame, timeout_ms=timeout_ms)
-                    enlace = extraer_enlace(respuesta)
+                    try:
+                        _, _ = preparar_solicitud(
+                            page,
+                            timeout_ms=timeout_ms,
+                            aceptar=True,
+                            credenciales=credenciales,
+                        )
+                        frame = next(
+                            f for f in page.frames if "SolicitudCDT" in f.url
+                        )
+                        _, respuesta = enviar_solicitud(
+                            page, frame, timeout_ms=timeout_ms
+                        )
+                        enlace = extraer_enlace(respuesta)
+                    except CertificadoPendienteError as pendiente:
+                        enlace = pendiente.enlace
                     if not enlace:
                         enlace = buscar_enlace_cdt_en_buzon(
                             page,

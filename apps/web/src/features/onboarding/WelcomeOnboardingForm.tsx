@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@syst
 import { Input } from "@systutor/shell/ui/input";
 
 import {
+  getOnboardingStatus,
   onboardingKeys,
   startOnboarding,
   type OnboardingStatus,
@@ -63,12 +64,18 @@ export function WelcomeOnboardingForm({ initialStatus }: WelcomeOnboardingFormPr
   const [solPassword, setSolPassword] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [status, setStatus] = useState<OnboardingStatus | undefined>(initialStatus);
+
+  useEffect(() => {
+    setStatus(initialStatus);
+  }, [initialStatus]);
 
   const mutation = useMutation({
     mutationFn: startOnboarding,
-    onSuccess: async () => {
+    onSuccess: async (data) => {
       setSolPassword("");
       setErrorMessage(null);
+      setStatus(data);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: onboardingKeys.certificate }),
         queryClient.invalidateQueries({ queryKey: onboardingKeys.status }),
@@ -82,7 +89,32 @@ export function WelcomeOnboardingForm({ initialStatus }: WelcomeOnboardingFormPr
     },
   });
 
-  const pending = mutation.isPending;
+  const running = status?.status === "RUNNING";
+  const pending = mutation.isPending || running;
+
+  useEffect(() => {
+    if (!running) return;
+    let cancelled = false;
+    const timer = window.setInterval(async () => {
+      try {
+        const next = await getOnboardingStatus();
+        if (cancelled) return;
+        setStatus(next);
+        if (next.status !== "RUNNING") {
+          await Promise.all([
+            queryClient.invalidateQueries({ queryKey: onboardingKeys.status }),
+            queryClient.invalidateQueries({ queryKey: onboardingKeys.certificate }),
+          ]);
+        }
+      } catch {
+        // La provisión sigue en segundo plano; se reintenta en el próximo tick.
+      }
+    }, 3000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [running, queryClient]);
 
   useEffect(() => {
     if (!pending) {
@@ -119,7 +151,7 @@ export function WelcomeOnboardingForm({ initialStatus }: WelcomeOnboardingFormPr
   const stageIndex = onboardingStageIndex(elapsedSeconds);
   const stageLabel = ONBOARDING_STAGES[stageIndex];
   const lastErrorMessage =
-    errorMessage ?? initialStatus?.last_error_message ?? null;
+    errorMessage ?? status?.last_error_message ?? null;
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-background px-4 py-8">

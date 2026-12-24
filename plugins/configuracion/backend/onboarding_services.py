@@ -4,6 +4,7 @@ import base64
 import binascii
 import os
 import re
+import threading
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Callable
@@ -292,7 +293,18 @@ def _resolve_import_error(exc: Exception) -> tuple[str, str]:
     return "ONBOARDING_IMPORT_FAILED", str(exc) or "No se pudo importar el certificado."
 
 
-def start_onboarding(
+@dataclass(frozen=True)
+class OnboardingJob:
+    tenant_id: str
+    ruc: str
+    sol_user: str
+    secondary: SecondaryIdentity
+    payload: dict[str, Any]
+    timeout_seconds: float
+    secrets: tuple[str, ...]
+
+
+def _prepare_onboarding(
     db: Session,
     *,
     tenant_id: str,
@@ -300,9 +312,7 @@ def start_onboarding(
     ruc: str,
     sol_user: str,
     sol_password: str,
-    runner: Callable[..., dict[str, Any]] | None = None,
-    client: Any | None = None,
-) -> OnboardingRead:
+) -> tuple[OnboardingRead | None, OnboardingJob | None]:
     ruc = (ruc or "").strip()
     sol_user = (sol_user or "").strip()
     if len(ruc) != 11 or not ruc.isdigit():
@@ -320,12 +330,12 @@ def start_onboarding(
 
     secrets = [sol_password]
     if get_certificate(db, tenant_id=tenant_id) is not None:
-        return _status_from(db, tenant_id)
+        return _status_from(db, tenant_id), None
 
     _lock_tenant(db, tenant_id)
     if get_certificate(db, tenant_id=tenant_id) is not None:
         db.commit()
-        return _status_from(db, tenant_id)
+        return _status_from(db, tenant_id), None
 
     now = utc_now()
     row = _get_row(db, tenant_id)
@@ -363,7 +373,6 @@ def start_onboarding(
     try:
         secondary = load_secondary_identity(authenticated_email)
     except OnboardingError as exc:
-        secrets_for_error = secrets
         error = _fail(
             db,
             tenant_id=tenant_id,
@@ -371,7 +380,7 @@ def start_onboarding(
             sol_user=sol_user,
             code=exc.code,
             message=exc.message,
-            secrets=secrets_for_error,
+            secrets=secrets,
         )
         error.status_code = exc.status_code
         raise error from exc
@@ -399,9 +408,6 @@ def start_onboarding(
     )
     db.flush()
     db.commit()
-
-    runner_fn = runner or onboarding_runner.run_onboarding
-    client_obj = client if client is not None else certificate_client
     payload = {
         "ruc": ruc,
         "sol_user": sol_user,
@@ -416,9 +422,36 @@ def start_onboarding(
             "clave": secondary.clave,
         },
     }
+    return None, OnboardingJob(
+        tenant_id=tenant_id,
+        ruc=ruc,
+        sol_user=sol_user,
+        secondary=secondary,
+        payload=payload,
+        timeout_seconds=timeout_seconds,
+        secrets=tuple(secrets),
+    )
+
+
+def _execute_onboarding(
+    db: Session,
+    job: OnboardingJob,
+    *,
+    runner: Callable[..., dict[str, Any]] | None = None,
+    client: Any | None = None,
+) -> OnboardingRead:
+    tenant_id = job.tenant_id
+    ruc = job.ruc
+    sol_user = job.sol_user
+    secondary = job.secondary
+    secrets = list(job.secrets)
+    runner_fn = runner or onboarding_runner.run_onboarding
+    client_obj = client if client is not None else certificate_client
     try:
         result = runner_fn(
-            payload, timeout_seconds=timeout_seconds, secrets=list(secrets)
+            job.payload,
+            timeout_seconds=job.timeout_seconds,
+            secrets=list(secrets),
         )
     except OnboardingRunnerTimeout as exc:
         code = "ONBOARDING_TIMEOUT"
@@ -569,4 +602,81 @@ def start_onboarding(
         error.status_code = _failure_status(code)
         raise error from exc
 
+    return _status_from(db, tenant_id)
+
+
+def start_onboarding(
+    db: Session,
+    *,
+    tenant_id: str,
+    authenticated_email: str | None,
+    ruc: str,
+    sol_user: str,
+    sol_password: str,
+    runner: Callable[..., dict[str, Any]] | None = None,
+    client: Any | None = None,
+) -> OnboardingRead:
+    status, job = _prepare_onboarding(
+        db,
+        tenant_id=tenant_id,
+        authenticated_email=authenticated_email,
+        ruc=ruc,
+        sol_user=sol_user,
+        sol_password=sol_password,
+    )
+    if job is None:
+        assert status is not None
+        return status
+    return _execute_onboarding(db, job, runner=runner, client=client)
+
+
+def _run_onboarding_job(
+    session_factory: Callable[[], Session],
+    job: OnboardingJob,
+    *,
+    runner: Callable[..., dict[str, Any]] | None = None,
+    client: Any | None = None,
+) -> None:
+    with session_factory() as db:
+        try:
+            _execute_onboarding(db, job, runner=runner, client=client)
+        except Exception:  # noqa: BLE001 - el estado FAILED ya quedó persistido
+            try:
+                db.rollback()
+            except Exception:  # noqa: BLE001
+                pass
+
+
+def start_onboarding_async(
+    db: Session,
+    *,
+    tenant_id: str,
+    authenticated_email: str | None,
+    ruc: str,
+    sol_user: str,
+    sol_password: str,
+    session_factory: Callable[[], Session],
+    runner: Callable[..., dict[str, Any]] | None = None,
+    client: Any | None = None,
+) -> OnboardingRead:
+    """Persiste RUNNING y ejecuta la automatización en segundo plano."""
+    status, job = _prepare_onboarding(
+        db,
+        tenant_id=tenant_id,
+        authenticated_email=authenticated_email,
+        ruc=ruc,
+        sol_user=sol_user,
+        sol_password=sol_password,
+    )
+    if job is None:
+        assert status is not None
+        return status
+    thread = threading.Thread(
+        target=_run_onboarding_job,
+        args=(session_factory, job),
+        kwargs={"runner": runner, "client": client},
+        name=f"onboarding-{tenant_id}",
+        daemon=True,
+    )
+    thread.start()
     return _status_from(db, tenant_id)
