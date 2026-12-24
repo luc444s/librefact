@@ -247,6 +247,16 @@ def _credenciales_sesion(
     return valores["RUC"], valores["usuario"], valores["clave"]
 
 
+def _menu_visible(page: Page, timeout_ms: int) -> bool:
+    try:
+        page.wait_for_selector(
+            f"#{USUARIO_MENU_ID}", timeout=max(1_000, min(timeout_ms, 15_000))
+        )
+        return True
+    except Exception:  # noqa: BLE001 - timeout o navegación en curso
+        return False
+
+
 def _asegurar_menu(
     page: Page,
     *,
@@ -256,12 +266,14 @@ def _asegurar_menu(
     """Abre el menú SOL; si la sesión caducó, inicia sesión de nuevo."""
     from .iniciar_sesion import iniciar_sesion
 
-    try:
-        page.goto(MENU_URL, wait_until="networkidle", timeout=timeout_ms)
-        page.wait_for_selector(f"#{USUARIO_MENU_ID}", timeout=8_000)
+    if "MenuInternet.htm" in page.url and _menu_visible(page, 5_000):
         return
-    except PlaywrightTimeoutError:
+    try:
+        page.goto(MENU_URL, wait_until="domcontentloaded", timeout=timeout_ms)
+    except Exception:  # noqa: BLE001 - otra navegación del mismo SUNAT la interrumpe
         pass
+    if _menu_visible(page, timeout_ms):
+        return
 
     ruc, usuario, clave = _credenciales_sesion(credenciales)
     if not iniciar_sesion(

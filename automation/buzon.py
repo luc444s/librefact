@@ -85,6 +85,9 @@ def buscar_enlace_cdt_en_buzon(
     credenciales: tuple[str, str, str] | None = None,
 ) -> str | None:
     """Devuelve el último enlace CDT del Buzón, o ``None`` si no está."""
+    enlace = buscar_enlace_en_pagina(page)
+    if enlace:
+        return enlace
     _asegurar_menu(page, timeout_ms=timeout_ms, credenciales=credenciales)
     deadline = time.monotonic() + (timeout_ms / 1_000)
     while time.monotonic() < deadline and not _clic_visible(
