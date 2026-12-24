@@ -203,6 +203,7 @@ def _ejecutar_navegador(
     """Flujo Playwright aislado: login, usuario secundario y CDT."""
     from playwright.sync_api import sync_playwright
 
+    from .buzon import buscar_enlace_cdt_en_buzon
     from .iniciar_sesion import iniciar_sesion
     from .solicitar_certificado import (
         CertificadoError,
@@ -276,29 +277,57 @@ def _ejecutar_navegador(
                 ) from exc
 
             try:
-                _, _ = preparar_solicitud(
-                    page,
-                    timeout_ms=timeout_ms,
-                    aceptar=True,
-                    credenciales=credenciales,
-                )
-                frame = next(f for f in page.frames if "SolicitudCDT" in f.url)
-                _, respuesta = enviar_solicitud(page, frame, timeout_ms=timeout_ms)
-                enlace = extraer_enlace(respuesta)
-                if not enlace:
-                    raise CertificadoError("SUNAT no devolvió el enlace de descarga del CDT")
-                guardado = descargar_y_guardar(
-                    context,
-                    enlace,
-                    password=secondary.clave,
-                    ruc=payload.ruc,
-                    sol_user=secondary.usuario,
-                    sol_password=secondary.clave,
-                    store_root=store_root,
-                    timeout_ms=timeout_ms,
-                )
-                p12_path = Path(guardado["p12"])
-                p12_bytes = p12_path.read_bytes()
+                def _descargar(enlace: str) -> dict[str, str]:
+                    guardado = descargar_y_guardar(
+                        context,
+                        enlace,
+                        password=secondary.clave,
+                        ruc=payload.ruc,
+                        sol_user=secondary.usuario,
+                        sol_password=secondary.clave,
+                        store_root=store_root,
+                        timeout_ms=timeout_ms,
+                    )
+                    return Path(guardado["p12"]).read_bytes()
+
+                # Si una solicitud anterior ya quedó emitida, reutiliza el
+                # enlace del Buzón y evita crear una solicitud duplicada.
+                p12_bytes: bytes | None = None
+                try:
+                    enlace_previo = buscar_enlace_cdt_en_buzon(
+                        page,
+                        timeout_ms=min(timeout_ms, 30_000),
+                        credenciales=credenciales,
+                    )
+                    if enlace_previo:
+                        try:
+                            p12_bytes = _descargar(enlace_previo)
+                        except Exception:  # noqa: BLE001 - enlace vencido/usado
+                            p12_bytes = None
+                except Exception:  # noqa: BLE001 - seguir con solicitud nueva
+                    p12_bytes = None
+
+                if p12_bytes is None:
+                    _, _ = preparar_solicitud(
+                        page,
+                        timeout_ms=timeout_ms,
+                        aceptar=True,
+                        credenciales=credenciales,
+                    )
+                    frame = next(f for f in page.frames if "SolicitudCDT" in f.url)
+                    _, respuesta = enviar_solicitud(page, frame, timeout_ms=timeout_ms)
+                    enlace = extraer_enlace(respuesta)
+                    if not enlace:
+                        enlace = buscar_enlace_cdt_en_buzon(
+                            page,
+                            timeout_ms=min(timeout_ms, 30_000),
+                            credenciales=credenciales,
+                        )
+                    if not enlace:
+                        raise CertificadoError(
+                            "SUNAT no devolvió el enlace de descarga del CDT"
+                        )
+                    p12_bytes = _descargar(enlace)
             except Exception as exc:  # noqa: BLE001
                 raise OnboardingAutomationError(
                     sanitize_text(str(exc), payload.secrets()),
