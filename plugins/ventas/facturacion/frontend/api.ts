@@ -1,4 +1,5 @@
 import { apiRequest } from "@systutor/shell/api/client";
+import type { FiscalPublicLinks } from "./fiscalPublicLinks";
 
 function buildQuery(params: Record<string, unknown>) {
   const query = new URLSearchParams();
@@ -37,6 +38,7 @@ export type FiscalEmission = {
   last_attempt_at: string | null;
   created_at: string;
   updated_at: string;
+  public_links?: FiscalPublicLinks | null;
 };
 
 export type EmissionZipDownload = {

@@ -46,6 +46,9 @@ services:
       LIBREFACT_GRE_ENVIRONMENT: ${LIBREFACT_GRE_ENVIRONMENT:?Define LIBREFACT_GRE_ENVIRONMENT en .env (BETA o PRODUCTION)}
       LIBREFACT_SUNAT_ENV: ${LIBREFACT_SUNAT_ENV:?Define LIBREFACT_SUNAT_ENV en .env (BETA o PRODUCTION)}
       LIBREFACT_ALLOW_PRODUCTION: ${LIBREFACT_ALLOW_PRODUCTION:-0}
+      # Archivo externo de artefactos fiscales en Cloudflare R2 (Rust).
+      LIBREFACT_R2_ARCHIVE_ENABLED: ${LIBREFACT_R2_ARCHIVE_ENABLED:-false}
+      LIBREFACT_R2_PUBLIC_BASE_URL: ${LIBREFACT_R2_PUBLIC_BASE_URL:-}
       # Onboarding fiscal multi-usuario (identidad del usuario secundario).
       LIBREFACT_AUTOMATION_PYTHON: ${LIBREFACT_AUTOMATION_PYTHON:-}
       LIBREFACT_ONBOARDING_TIMEOUT_SECONDS: ${LIBREFACT_ONBOARDING_TIMEOUT_SECONDS:-300}
@@ -123,6 +126,44 @@ services:
       app:
         condition: service_healthy
         restart: true
+
+  r2-archiver:
+    build:
+      context: .
+      dockerfile: docker/r2-archiver/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      LIBREFACT_DATABASE_URL: postgresql://${POSTGRES_USER:-librefact}:${POSTGRES_PASSWORD:-librefact}@db:5432/${POSTGRES_DB:-librefact}
+      LIBREFACT_R2_ARCHIVE_ENABLED: ${LIBREFACT_R2_ARCHIVE_ENABLED:-false}
+      LIBREFACT_R2_ENDPOINT: ${LIBREFACT_R2_ENDPOINT:-}
+      LIBREFACT_R2_BUCKET: ${LIBREFACT_R2_BUCKET:-}
+      LIBREFACT_R2_ACCESS_KEY_ID: ${LIBREFACT_R2_ACCESS_KEY_ID:-}
+      LIBREFACT_R2_SECRET_ACCESS_KEY: ${LIBREFACT_R2_SECRET_ACCESS_KEY:-}
+      LIBREFACT_R2_PUBLIC_BASE_URL: ${LIBREFACT_R2_PUBLIC_BASE_URL:-}
+      LIBREFACT_R2_REGION: ${LIBREFACT_R2_REGION:-auto}
+      LIBREFACT_R2_PREFIX: ${LIBREFACT_R2_PREFIX:-tutofact}
+      LIBREFACT_R2_CONCURRENCY: ${LIBREFACT_R2_CONCURRENCY:-4}
+      LIBREFACT_R2_POLL_INTERVAL_MS: ${LIBREFACT_R2_POLL_INTERVAL_MS:-1000}
+      LIBREFACT_R2_LEASE_SECONDS: ${LIBREFACT_R2_LEASE_SECONDS:-60}
+      LIBREFACT_R2_MAX_ATTEMPTS: ${LIBREFACT_R2_MAX_ATTEMPTS:-8}
+      LIBREFACT_R2_HEALTH_BIND: ${LIBREFACT_R2_HEALTH_BIND:-127.0.0.1:9118}
+    volumes:
+      - backend_storage:/app/storage:ro
+    networks:
+      - default
+      - egress
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9118/ready || exit 1"]
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
 
 networks:
   default:

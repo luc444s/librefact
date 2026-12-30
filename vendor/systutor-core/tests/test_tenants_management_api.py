@@ -20,7 +20,9 @@ def test_platform_admin_creates_and_lists_tenant_atomically(
 ) -> None:
     for name in [
         "configuracion.company.manage", "ventas.orders.manage", "gre.shipments.manage",
-        "core.plugin.manage", "core.plugin.runtime.read", "core.platform.admin", "core.audit.read", "other.read",
+        "nubefact_compat.credentials.manage", "core.plugin.read", "core.plugin.manage",
+        "core.plugin.runtime.read", "core.platform.admin", "core.audit.read",
+        "core.branches.read", "core.branches.manage", "other.read",
     ]:
         if db_session.scalar(select(Permission).where(Permission.name == name)) is None:
             db_session.add(Permission(name=name, description=None))
@@ -50,16 +52,19 @@ def test_platform_admin_creates_and_lists_tenant_atomically(
     assigned = list_role_permission_names(db_session, role_id=role.id)
     assert "core.auth.me" in assigned
     assert "core.plugin.runtime.read" in assigned
-    assert "core.users.read" not in assigned
-    assert "core.roles.read" not in assigned
-    assert "core.branches.read" not in assigned
+    assert "core.audit.read" in assigned
+    assert "core.branches.read" in assigned
+    assert "core.branches.manage" in assigned
     assert "configuracion.company.manage" in assigned
     assert "ventas.orders.manage" in assigned
     assert "gre.shipments.manage" in assigned
+    assert "nubefact_compat.credentials.manage" in assigned
+    assert "other.read" in assigned
+    assert "core.users.read" not in assigned
+    assert "core.roles.read" not in assigned
     assert "core.platform.admin" not in assigned
+    assert "core.plugin.read" not in assigned
     assert "core.plugin.manage" not in assigned
-    assert "core.audit.read" not in assigned
-    assert "other.read" not in assigned
     assert assigned == sorted(assigned)
     audit = db_session.scalar(select(AuditLog).where(AuditLog.entity_id == payload["id"]))
     assert audit is not None

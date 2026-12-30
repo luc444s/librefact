@@ -67,6 +67,7 @@ de 0059, 0061 y 0062 esté preparado. Por eso el orden de trabajo es
 | 0088 | Reenvío manual de una GRE rechazada o con error de transporte | ✅ | `60cd7ce`; `T002-29` (rechazada por 3347) reenviada y aceptada con CDR `0` | Ninguna |
 | 0090 | Onboarding fiscal automático multi-usuario por tenant (Playwright aislado, certificado y compuerta UI) | ✅ | `93a24c8`; backend, automatización, UI con espera animada, tests locales y preflight | Desplegar y validar onboarding real | 
 | 0091 | Preflight de despliegue del onboarding fiscal y documentación operativa | ✅ | `93a24c8`; `scripts/onboarding-deploy-check.py`, tests y documentación Docker | Desplegar y validar onboarding real |
+| 0092 | Archivar comprobantes fiscales en Cloudflare R2 con servicio Rust por slug de tenant | 📝 | A.SPEC en `A-SPECS/0092-archivar-comprobantes-cloudflare-r2-rust.md` | Implementar |
 
 > **Estado del worktree:** 0065 está implementada y verificada localmente en el
 > worktree, pendiente de revisión y commit. Los siguientes cortes deben partir

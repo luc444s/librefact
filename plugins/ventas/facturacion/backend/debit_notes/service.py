@@ -19,7 +19,7 @@ from plugins.ventas.facturacion.backend.models import (
     FiscalEmissionItem,
     FiscalSequence,
 )
-from plugins.ventas.facturacion.backend.services import adapter_client
+from plugins.ventas.facturacion.backend.services import adapter_client, artifact_archive
 
 from .calculation import distribute, split_gross
 from .catalog import CATALOG_VERSION, reason_rule
@@ -122,6 +122,7 @@ def create(db:Session,*,tenant_id,idempotency_key,request):
     if note.tax_status=="UNKNOWN":
         # Same transaction as the uncertain state; reconciliation never emits.
         fiscal_queue.enqueue_note_reconciliation(db,note=note,note_type="debit")
+    _safe_enqueue_note_artifacts(db,note)
     db.flush(); return note
 def get(db,tenant_id,note_id): return db.scalar(select(FiscalDebitNote).where(FiscalDebitNote.id==note_id,FiscalDebitNote.tenant_id==tenant_id))
 def list_notes(db,tenant_id,affected_emission_id=None):
@@ -138,7 +139,9 @@ def reconcile(db,tenant_id,note_id):
     note=get(db,tenant_id,note_id)
     if not note: raise LookupError("Nota no encontrada")
     if note.tax_status!="UNKNOWN": raise ValueError("Solo una nota incierta puede conciliarse")
-    _apply(note,adapter_client.reconcile_document(json.loads(note.snapshot_json))); db.flush(); return note
+    _apply(note,adapter_client.reconcile_document(json.loads(note.snapshot_json)))
+    _safe_enqueue_note_artifacts(db,note)
+    db.flush(); return note
 def repair(db,tenant_id,note_id):
     note=get(db,tenant_id,note_id)
     if not note: raise LookupError("Nota no encontrada")
@@ -152,7 +155,14 @@ def repair(db,tenant_id,note_id):
         if not getattr(note,f"{kind}_path") and response.get(key): _save(note,kind,response[key])
     _pdf(note)
     if not note.xml_path or not note.cdr_path: raise ValueError("No se pudieron reparar artefactos")
-    note.transport_status="DELIVERED"; note.tax_status="ACCEPTED"; db.flush(); return note
+    note.transport_status="DELIVERED"; note.tax_status="ACCEPTED"
+    _safe_enqueue_note_artifacts(db,note)
+    db.flush(); return note
+def _safe_enqueue_note_artifacts(db,note):
+    try:
+        artifact_archive.enqueue_note_artifacts(db,note,root=ROOT)
+    except Exception as exc:  # noqa: BLE001 - outbox must never block notes
+        artifact_archive._log("r2_archive_enqueue_failed",entity_id=getattr(note,"id",None),error_type=type(exc).__name__)
 def artifact(note,kind):
     if not note or kind not in ARTIFACTS or not getattr(note,f"{kind}_path"): return None
     path=(ROOT/getattr(note,f"{kind}_path")).resolve()

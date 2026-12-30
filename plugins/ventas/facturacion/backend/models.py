@@ -5,7 +5,16 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import uuid4
 
-from sqlalchemy import DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import (
+    BigInteger,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 from systutor.core.database import Base
 
@@ -44,6 +53,8 @@ class FiscalEmission(Base):
     xml_path: Mapped[str | None] = mapped_column(Text, nullable=True)
     xml_size: Mapped[int | None] = mapped_column(Integer, nullable=True)
     xml_saved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    pdf_path: Mapped[str | None] = mapped_column(Text, nullable=True)
+    pdf_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     cdr_zip_base64: Mapped[str | None] = mapped_column(Text, nullable=True)
     cdr_zip_path: Mapped[str | None] = mapped_column(Text, nullable=True)
     cdr_zip_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -260,3 +271,47 @@ class FiscalSequence(Base):
     document_type: Mapped[str] = mapped_column(String(2), nullable=False)
     series: Mapped[str] = mapped_column(String(4), nullable=False)
     next_number: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+
+
+class FiscalArtifactArchive(Base):
+    """Transactional outbox row for archiving one fiscal artifact in R2."""
+
+    __tablename__ = "fiscal_artifact_archives"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "entity_type",
+            "entity_id",
+            "artifact_kind",
+            name="uq_fiscal_artifact_archive",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_uuid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), nullable=False, index=True)
+    entity_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    entity_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    environment: Mapped[str] = mapped_column(String(16), nullable=False)
+    issuer_ruc: Mapped[str] = mapped_column(String(11), nullable=False)
+    document_type: Mapped[str] = mapped_column(String(2), nullable=False)
+    series: Mapped[str] = mapped_column(String(4), nullable=False)
+    number: Mapped[int] = mapped_column(Integer, nullable=False)
+    artifact_kind: Mapped[str] = mapped_column(String(4), nullable=False)
+    source_path: Mapped[str] = mapped_column(Text, nullable=False)
+    source_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    source_size: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="PENDING")
+    attempt_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    max_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=8)
+    available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now)
+    locked_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    bucket: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    object_key: Mapped[str | None] = mapped_column(Text, nullable=True)
+    etag: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    archived_size: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    last_error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, onupdate=_utc_now)

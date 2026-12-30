@@ -17,13 +17,43 @@ from plugins.ventas.facturacion.backend.schemas import (
     FiscalDocumentPreviewRead,
     FiscalEmissionPageRead,
     FiscalEmissionRead,
+    FiscalPublicLinks,
     RetryEmissionRequest,
 )
 from plugins.ventas.facturacion.backend.services import (
+    artifact_archive,
     document_preview,
     emission_purge,
     emissions,
 )
+
+def _emission_read(db: Session, tenant_id: str, emission) -> FiscalEmissionRead:
+    data = FiscalEmissionRead.model_validate(emission)
+    links = artifact_archive.public_links_for_emission(
+        db, tenant_id=tenant_id, emission_id=emission.id
+    )
+    return data.model_copy(update={"public_links": FiscalPublicLinks(**links)})
+
+
+def _emission_page(
+    db: Session, tenant_id: str, items: list, total: int, limit: int, offset: int
+) -> dict:
+    ids = [item.id for item in items]
+    link_map = artifact_archive.public_links_for_emissions(
+        db, tenant_id=tenant_id, emission_ids=ids
+    )
+    enriched = [
+        FiscalEmissionRead.model_validate(item).model_copy(
+            update={
+                "public_links": FiscalPublicLinks(
+                    **link_map.get(item.id, {"pdf": None, "xml": None, "cdr": None})
+                )
+            }
+        )
+        for item in items
+    ]
+    return {"items": enriched, "total": total, "limit": limit, "offset": offset}
+
 
 router = APIRouter(prefix="/emissions", tags=["ventas-emisiones"])
 
@@ -52,12 +82,14 @@ def list_emissions_endpoint(
         limit=limit,
         offset=offset,
     )
-    return {
-        "items": [FiscalEmissionRead.model_validate(e) for e in items],
-        "total": total,
-        "limit": limit,
-        "offset": offset,
-    }
+    return _emission_page(
+        db,
+        tenant_context.current_tenant_id,
+        items,
+        total,
+        limit,
+        offset,
+    )
 
 
 @router.get("/{emission_id}", response_model=FiscalEmissionRead, dependencies=[REQUIRE_EMISSION_READ])
@@ -71,7 +103,7 @@ def get_emission_endpoint(
     )
     if emission is None:
         raise HTTPException(status_code=404, detail="Emisión no encontrada")
-    return FiscalEmissionRead.model_validate(emission)
+    return _emission_read(db, tenant_context.current_tenant_id, emission)
 
 
 @router.get("/{emission_id}/preview", response_model=FiscalDocumentPreviewRead, dependencies=[REQUIRE_EMISSION_READ])
@@ -151,7 +183,7 @@ def retry_emission_endpoint(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     db.commit()
-    return FiscalEmissionRead.model_validate(emission)
+    return _emission_read(db, tenant_context.current_tenant_id, emission)
 
 
 @router.delete("/{emission_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[REQUIRE_EMISSION_MANAGE])

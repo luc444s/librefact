@@ -22,7 +22,7 @@ from plugins.ventas.facturacion.backend.models import (
     FiscalEmissionItem,
     FiscalSequence,
 )
-from plugins.ventas.facturacion.backend.services import adapter_client, emission_items
+from plugins.ventas.facturacion.backend.services import adapter_client, artifact_archive, emission_items
 
 from . import calculation
 from .catalog import CATALOG_VERSION, MECHANISM_PAYMENT_TERMS, reason_rule
@@ -190,6 +190,17 @@ def _apply_result(note: FiscalCreditNote, result: dict) -> None:
     # verified. Transport errors never reach this branch.
     note.transport_status = "DELIVERED"
     note.tax_status = "REJECTED"
+
+
+def _safe_enqueue_note_artifacts(db: Session, note: FiscalCreditNote) -> None:
+    try:
+        artifact_archive.enqueue_note_artifacts(db, note, root=ROOT)
+    except Exception as exc:  # noqa: BLE001 - outbox must never block notes
+        artifact_archive._log(
+            "r2_archive_enqueue_failed",
+            entity_id=getattr(note, "id", None),
+            error_type=type(exc).__name__,
+        )
 
 
 def preflight(db: Session, *, tenant_id: str, emission: FiscalEmission, request: dict) -> tuple[dict, str, str]:
@@ -515,6 +526,7 @@ def create(db: Session, *, tenant_id: str, idempotency_key: str, request: dict) 
         # Schedule reconciliation in the same transaction that leaves the
         # note uncertain. The job can only consult, never emit.
         fiscal_queue.enqueue_note_reconciliation(db, note=note, note_type="credit")
+    _safe_enqueue_note_artifacts(db, note)
     db.flush()
     return note
 
@@ -616,7 +628,9 @@ def reconcile(db: Session, tenant_id: str, note_id: str) -> FiscalCreditNote:
     payload = json.loads(note.snapshot_json)
     # Reconciliation is a read-only SUNAT consultation. It never emits.
     result = adapter_client.reconcile_document(payload)
-    _apply_result(note, result); db.flush()
+    _apply_result(note, result)
+    _safe_enqueue_note_artifacts(db, note)
+    db.flush()
     return note
 
 
@@ -664,6 +678,7 @@ def repair_artifacts(db: Session, tenant_id: str, note_id: str) -> FiscalCreditN
 
     note.cdr_code = note.cdr_code or response.get("cdr_code") or response.get("sunat_code") or "0"
     _mark_accepted(note, response)
+    _safe_enqueue_note_artifacts(db, note)
     db.flush()
     return note
 

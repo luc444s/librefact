@@ -14,3 +14,7 @@ storage/sunat/
 
 # Fiscal chaos runs
 artifacts/fiscal-chaos-*/
+
+# Rust build outputs
+**/target/
+services/r2-archiver/target

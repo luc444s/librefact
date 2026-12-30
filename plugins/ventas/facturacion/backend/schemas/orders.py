@@ -3,7 +3,13 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class FiscalPublicLinks(BaseModel):
+    pdf: str | None = None
+    xml: str | None = None
+    cdr: str | None = None
 
 
 class FiscalEmissionRead(BaseModel):
@@ -38,6 +44,7 @@ class FiscalEmissionRead(BaseModel):
     last_attempt_at: datetime | None
     created_at: datetime
     updated_at: datetime
+    public_links: FiscalPublicLinks = Field(default_factory=FiscalPublicLinks)
 
 
 class FiscalEmissionPageRead(BaseModel):

@@ -4,11 +4,14 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Iterable
+from types import SimpleNamespace
+from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 VENV_AUTOMATION_PYTHON = REPO_ROOT / "automation" / ".venv" / "bin" / "python"
@@ -123,6 +126,25 @@ def _child_environment() -> dict[str, str]:
     return env
 
 
+def _kill_process_group(process: subprocess.Popen[str]) -> None:
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        try:
+            process.kill()
+        except ProcessLookupError:
+            pass
+    try:
+        process.communicate(timeout=5)
+    except subprocess.TimeoutExpired:
+        for stream in (process.stdout, process.stderr):
+            if stream is not None:
+                try:
+                    stream.close()
+                except OSError:
+                    pass
+
+
 def run_onboarding(
     payload: dict[str, Any],
     *,
@@ -149,17 +171,24 @@ def run_onboarding(
             str(workdir),
         ]
         try:
-            completed = subprocess.run(
+            process = subprocess.Popen(
                 command,
-                input=json.dumps(payload, ensure_ascii=False),
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
                 text=True,
-                capture_output=True,
-                timeout=timeout,
                 cwd=str(REPO_ROOT),
                 env=_child_environment(),
-                check=False,
+                start_new_session=True,
+            )
+            stdout, stderr = process.communicate(
+                input=json.dumps(payload, ensure_ascii=False), timeout=timeout
+            )
+            completed = SimpleNamespace(
+                returncode=process.returncode, stdout=stdout, stderr=stderr
             )
         except subprocess.TimeoutExpired as exc:
+            _kill_process_group(process)
             raise OnboardingRunnerTimeout(
                 "La automatización de onboarding excedió el tiempo máximo."
             ) from exc

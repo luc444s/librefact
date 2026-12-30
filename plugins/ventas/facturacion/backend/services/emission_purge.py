@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from plugins.ventas.backend.models import SalesOrder, SalesOrderEvent, SalesOrderItem
 from plugins.ventas.facturacion.backend.models import (
+    FiscalArtifactArchive,
     FiscalCreditNote,
     FiscalCreditNoteItem,
     FiscalDebitNote,
@@ -62,6 +63,17 @@ def _require_beta(value: str | None, label: str) -> None:
         )
 
 
+def _delete_archives(db: Session, *, entity_type: str, entity_ids: list[str]) -> None:
+    if not entity_ids or not _has_table(db, "fiscal_artifact_archives"):
+        return
+    db.execute(
+        delete(FiscalArtifactArchive).where(
+            FiscalArtifactArchive.entity_type == entity_type,
+            FiscalArtifactArchive.entity_id.in_(entity_ids),
+        )
+    )
+
+
 def _delete_jobs(db: Session, *, entity_type: str, entity_ids: list[str]) -> None:
     if not entity_ids or not _has_table(db, "fiscal_jobs"):
         return
@@ -95,6 +107,7 @@ def _delete_credit_notes(db: Session, *, tenant_id: str, emission_id: str) -> No
         )
     )
     _delete_jobs(db, entity_type="CREDIT_NOTE", entity_ids=note_ids)
+    _delete_archives(db, entity_type="CREDIT_NOTE", entity_ids=note_ids)
     for note in notes:
         _remove_note_files(note)
     db.execute(delete(FiscalCreditNote).where(FiscalCreditNote.id.in_(note_ids)))
@@ -120,6 +133,7 @@ def _delete_debit_notes(db: Session, *, tenant_id: str, emission_id: str) -> Non
         )
     )
     _delete_jobs(db, entity_type="DEBIT_NOTE", entity_ids=note_ids)
+    _delete_archives(db, entity_type="DEBIT_NOTE", entity_ids=note_ids)
     for note in notes:
         _remove_note_files(note)
     db.execute(delete(FiscalDebitNote).where(FiscalDebitNote.id.in_(note_ids)))
@@ -214,6 +228,7 @@ def _purge_locked_emission(db: Session, *, tenant_id: str, emission: FiscalEmiss
         delete(FiscalEmissionItem).where(FiscalEmissionItem.emission_id == emission.id)
     )
     _delete_jobs(db, entity_type="FISCAL_EMISSION", entity_ids=[emission.id])
+    _delete_archives(db, entity_type="FISCAL_EMISSION", entity_ids=[emission.id])
 
     summary = {
         "emission_id": emission.id,
@@ -224,6 +239,7 @@ def _purge_locked_emission(db: Session, *, tenant_id: str, emission: FiscalEmiss
     }
     _remove_stored_file(emission.xml_path)
     _remove_stored_file(emission.cdr_zip_path)
+    _remove_stored_file(getattr(emission, "pdf_path", None))
     db.delete(emission)
     db.flush()
     return summary

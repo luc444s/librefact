@@ -290,5 +290,9 @@ Users with `core.platform.admin` can list and create organizations through
 `/api/v1/core/tenants`, enable or disable them, and manage tenant users, role
 assignments, and role permissions through the nested `/users` and `/roles`
 resources. Tenant creation atomically provisions the `MAIN` branch and the
-`tenant_admin` role. Cross-tenant access is not available through the ordinary
+`tenant_admin` role. `tenant_admin` receives every plugin-domain permission
+plus non-administrative core permissions (session, runtime discovery, audit,
+events, branches, documents, and signatures), while excluding platform
+administration, plugin management, user management, and role/permission
+management. Cross-tenant access is not available through the ordinary
 tenant-scoped core APIs.

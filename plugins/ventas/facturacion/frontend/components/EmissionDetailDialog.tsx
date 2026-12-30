@@ -8,6 +8,7 @@ import { DebitNoteSection } from "./DebitNoteSection";
 import { FiscalAnnulmentSection } from "./FiscalAnnulmentSection";
 import { FiscalDocumentPreviewDialog } from "./FiscalDocumentPreviewDialog";
 import { FiscalStatusBadge } from "./FiscalStatusBadge";
+import { FISCAL_PUBLIC_LINK_SECURITY_ATTRS, FISCAL_PUBLIC_LINK_UNAVAILABLE, publicArtifactLinks } from "../fiscalPublicLinks";
 import type { FiscalEmission } from "../api";
 
 export type EmissionDetailDialogProps = {
@@ -258,6 +259,32 @@ export function EmissionDetailDialog({ emission, onClose }: EmissionDetailDialog
               <div><span className="font-medium">Último intento:</span> {new Date(emission.last_attempt_at).toLocaleString()}</div>
             )}
             <div><span className="font-medium">Creado:</span> {new Date(emission.created_at).toLocaleString()}</div>
+            {(emission.document_type === "FACTURA" || emission.document_type === "BOLETA") &&
+            ["ACCEPTED", "ACCEPTED_WITH_OBSERVATIONS", "REJECTED"].includes(String(emission.status)) ? (
+              <section className="space-y-1 rounded-lg border border-border/60 p-3" data-testid="public-links-section">
+                <h3 className="font-medium">Enlaces públicos</h3>
+                <ul className="space-y-1">
+                  {publicArtifactLinks(emission.public_links).map((item) => (
+                    <li key={item.kind} className="flex items-center gap-2">
+                      <span className="font-medium">{item.label}:</span>
+                      {item.available && item.href ? (
+                        <a
+                          href={item.href}
+                          {...FISCAL_PUBLIC_LINK_SECURITY_ATTRS}
+                          className="text-primary underline underline-offset-2"
+                        >
+                          Abrir {item.label}
+                        </a>
+                      ) : (
+                        <span aria-disabled="true" className="text-muted-foreground">
+                          {FISCAL_PUBLIC_LINK_UNAVAILABLE}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
           </div>
         )}
       </Dialog>

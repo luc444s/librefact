@@ -1,6 +1,7 @@
 from plugins.ventas.facturacion.backend.schemas.orders import (
     FiscalEmissionRead,
     FiscalEmissionPageRead,
+    FiscalPublicLinks,
     EmitSunatRequest,
     RetryEmissionRequest,
 )
@@ -20,6 +21,7 @@ from plugins.ventas.facturacion.backend.schemas.preview import (
 __all__ = [
     "FiscalEmissionRead",
     "FiscalEmissionPageRead",
+    "FiscalPublicLinks",
     "EmitSunatRequest",
     "RetryEmissionRequest",
     "FiscalDocumentPreviewRead",

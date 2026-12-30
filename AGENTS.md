@@ -1,6 +1,18 @@
-# AGENTS.md — librefact
+# AGENTS.md — librefact (tutofact)
 
 Guía operativa para aplicar ADD con un nivel de ceremonia proporcional.
+
+## Identidad congelada del proyecto
+
+- Nombre oficial congelado: **librefact**, con nombre de producto/marca
+  **tutofact**. No renombrar el proyecto ni introducir marcas nuevas.
+- Las **nuevas integraciones** (servicios externos, almacenamiento, colas,
+  proveedores) se implementan en **Rust**. El backend Python existente se
+  mantiene y solo se adapta lo mínimo necesario para exponer o consumir esas
+  integraciones.
+- El backend Python está en **estrangulamiento progresivo**: cada capacidad
+  nueva nace en Rust y el código Python equivalente se retira cuando el
+  servicio Rust lo reemplaza, hasta que el backend Python desaparezca.
 
 ## Regla principal
 

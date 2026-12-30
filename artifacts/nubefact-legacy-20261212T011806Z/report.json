@@ -1,0 +1,148 @@
+{
+  "generated_at": "2026-12-12T01:18:06.819612+00:00",
+  "mode": "embedded",
+  "base_url": "embedded://testclient",
+  "profile": "legacy_permissive",
+  "cases": [
+    {
+      "case": "canonical-series-iso-date",
+      "input": {
+        "operacion": "generar_comprobante",
+        "tipo_de_comprobante": 2,
+        "serie": "B001",
+        "numero": 7704,
+        "fecha_de_emision": "2026-12-09",
+        "cliente_tipo_de_documento": 0,
+        "cliente_numero_de_documento": "00000000",
+        "cliente_denominacion": "PUBLICO GENERAL",
+        "enviar_automaticamente_a_la_sunat": "0",
+        "total": "3,00",
+        "items": [
+          {
+            "descripcion": "ITEM CANONICAL",
+            "cantidad": "3",
+            "valor_unitario": "1",
+            "total": "3"
+          }
+        ],
+        "sunat_transaction": 1,
+        "guias": [],
+        "venta_al_credito": null
+      },
+      "profile": "legacy_permissive",
+      "external_series": "B001",
+      "canonical_series": "B001",
+      "http": 200,
+      "fiscal_result": "Validación dry-run completada; no se emitió el documento",
+      "reason": null
+    },
+    {
+      "case": "dash-series-hyphen-date",
+      "input": {
+        "operacion": "generar_comprobante",
+        "tipo_de_comprobante": "2",
+        "serie": "-",
+        "numero": "7703",
+        "fecha_de_emision": "09-12-2026",
+        "cliente_tipo_de_documento": "-",
+        "cliente_numero_de_documento": "00000000",
+        "cliente_denominacion": "PUBLICO GENERAL",
+        "enviar_automaticamente_a_la_sunat": "N",
+        "total": "1.234,50",
+        "items": [
+          {
+            "descripcion": "ITEM DASH",
+            "cantidad": "1",
+            "valor_unitario": "1.234,50",
+            "total": "1.234,50"
+          }
+        ],
+        "sunat_transaction": "ignored-extra",
+        "guias": [],
+        "venta_al_credito": []
+      },
+      "profile": "legacy_permissive",
+      "external_series": "-",
+      "canonical_series": "B001",
+      "http": 200,
+      "fiscal_result": "Validación dry-run completada; no se emitió el documento",
+      "reason": null
+    },
+    {
+      "case": "long-series-iso",
+      "input": {
+        "operacion": "generar_comprobante",
+        "tipo_de_comprobante": "2",
+        "serie": "985948954",
+        "numero": "7701",
+        "fecha_de_emision": "2026-12-09T00:00:00",
+        "cliente_tipo_de_documento": "-",
+        "cliente_numero_de_documento": "00000000",
+        "cliente_denominacion": "PUBLICO GENERAL",
+        "enviar_automaticamente_a_la_sunat": "S",
+        "enviar_automaticamente_al_cliente": "",
+        "total_gravada": "1,50",
+        "total_igv": "0,27",
+        "total": "1,77",
+        "items": [
+          null,
+          {},
+          {
+            "descripcion": "ITEM ISO",
+            "cantidad": "1,5",
+            "valor_unitario": "1,00",
+            "subtotal": "1,50",
+            "igv": "0,27",
+            "total": "1,77"
+          }
+        ],
+        "sunat_transaction": "legacy-extra",
+        "guias": [],
+        "venta_al_credito": []
+      },
+      "profile": "legacy_permissive",
+      "external_series": "985948954",
+      "canonical_series": "B001",
+      "http": 200,
+      "fiscal_result": "Validación dry-run completada; no se emitió el documento",
+      "reason": null
+    },
+    {
+      "case": "short-series-slash",
+      "input": {
+        "operacion": "generar_comprobante",
+        "tipo_de_comprobante": 2,
+        "serie": "n",
+        "numero": "7702",
+        "fecha_de_emision": "09/12/2026",
+        "cliente_tipo_de_documento": "",
+        "cliente_numero_de_documento": "00000000",
+        "cliente_denominacion": "PUBLICO GENERAL",
+        "enviar_automaticamente_a_la_sunat": null,
+        "total": "2,00",
+        "items": [
+          null,
+          {
+            "descripcion": "ITEM SLASH",
+            "cantidad": "2",
+            "valor_unitario": "1,00",
+            "total": "2,00"
+          }
+        ],
+        "sunat_transaction": 1,
+        "guias": [
+          {
+            "serie": "T001"
+          }
+        ],
+        "venta_al_credito": false
+      },
+      "profile": "legacy_permissive",
+      "external_series": "n",
+      "canonical_series": "B001",
+      "http": 200,
+      "fiscal_result": "Validación dry-run completada; no se emitió el documento",
+      "reason": null
+    }
+  ]
+}

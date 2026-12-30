@@ -1,0 +1,35 @@
+[package]
+name = "r2-archiver"
+version = "0.1.0"
+edition = "2021"
+description = "Archivador asincrono de artefactos fiscales en Cloudflare R2"
+license = "proprietary"
+
+[lib]
+name = "r2_archiver"
+path = "src/lib.rs"
+
+[[bin]]
+name = "r2-archiver"
+path = "src/main.rs"
+
+[dependencies]
+async-trait = "0.1"
+axum = "0.8"
+chrono = { version = "0.4", features = ["serde"] }
+hex = "0.4"
+hmac = "0.12"
+rand = "0.8"
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
+roxmltree = "0.21"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio-rustls", "postgres", "chrono", "uuid", "json", "macros"] }
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "time", "sync", "net", "fs"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json"] }
+url = "2"
+uuid = { version = "1", features = ["v4", "serde"] }
+zip = { version = "2.6.1", default-features = false, features = ["deflate"] }

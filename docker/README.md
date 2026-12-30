@@ -1,11 +1,13 @@
 # Despliegue Docker
 
-Stack de cuatro servicios en un solo `docker-compose.yml`:
+Stack de cinco servicios en un solo `docker-compose.yml`:
 
 - `app`: nginx + FastAPI en un solo contenedor (`http://localhost:8098`).
 - `db`: PostgreSQL 16 con volumen persistente.
 - `greenter-adapter`: adaptador PHP/Greenter en `:8099` (interno).
 - `sunat-worker`: worker Rust de trabajos fiscales (interno, health `:9108`).
+- `r2-archiver`: archivador Rust de artefactos fiscales en Cloudflare R2
+  (interno, health `:9118`, desactivado por defecto).
 
 ## Arranque
 
@@ -186,6 +188,100 @@ Con el preflight en verde:
 3. Completa RUC, usuario SOL y contraseña SOL del tenant.
 4. Espera a que termine la provisión y confirma que el certificado aparece en
    Configuración.
+
+## Archivo de comprobantes en Cloudflare R2 (opcional)
+
+El servicio Rust `r2-archiver` copia de forma asíncrona los artefactos
+inmutables de emisiones y notas (PDF, XML firmado y XML del CDR extraído del
+ZIP) a un bucket R2, particionados por el `slug` del tenant:
+
+```text
+{prefix}/{tenant_slug}/{environment}/{issuer_ruc}/{document_type}/{series}-{number}/{pdf|xml|cdr}/{filename}
+```
+
+Está desactivado por defecto con `LIBREFACT_R2_ARCHIVE_ENABLED=false`. Con el
+flag apagado la app no inserta filas en `fiscal_artifact_archives`, el modal de
+emisión no muestra links y `r2-archiver` termina con código `0` registrando
+`r2_archiver_disabled` sin exigir variables R2 ni hacer llamadas de red.
+
+### Variables y activación
+
+Además de `LIBREFACT_R2_ARCHIVE_ENABLED=true`, con el flag activo son
+obligatorias:
+
+- `LIBREFACT_R2_ENDPOINT` (endpoint S3 de la cuenta R2, HTTPS y sin path),
+- `LIBREFACT_R2_BUCKET`,
+- `LIBREFACT_R2_ACCESS_KEY_ID`,
+- `LIBREFACT_R2_SECRET_ACCESS_KEY`,
+- `LIBREFACT_R2_PUBLIC_BASE_URL` (URL HTTPS pública del bucket o dominio
+  propio, sin `/` final; se usa para los links públicos del modal).
+
+Opcionales: `LIBREFACT_R2_REGION` (`auto`), `LIBREFACT_R2_PREFIX` (`tutofact`),
+`LIBREFACT_R2_CONCURRENCY` (`4`), `LIBREFACT_R2_POLL_INTERVAL_MS` (`1000`),
+`LIBREFACT_R2_LEASE_SECONDS` (`60`), `LIBREFACT_R2_MAX_ATTEMPTS` (`8`) y
+`LIBREFACT_R2_HEALTH_BIND` (`127.0.0.1:9118`). No se publica ningún puerto del
+servicio al host.
+
+El bucket puede configurarse como público mediante un dominio R2.dev o un
+dominio propio en Cloudflare; la app no firma URLs ni gestiona acceso por
+usuario a esos links. No expongas el endpoint S3 ni credenciales en el frontend.
+
+### Permisos del token R2
+
+Crea un token de API de Cloudflare R2 limitado al bucket configurado con
+permiso **Object Read & Write** (`Object Read` y `Object Write` únicamente sobre
+ese bucket). No uses credenciales de cuenta con permisos de administración ni
+de otros buckets. Las credenciales solo se pasan al contenedor `r2-archiver` y
+a la app solo se le pasa el flag y la URL pública para construir enlaces.
+
+### Operación y backfill
+
+1. Aplica la migración `0020` (el arranque de `app` la aplica automáticamente).
+2. Configura las variables R2 en `.env` y recrea `app` y `r2-archiver`:
+
+   ```bash
+   docker compose up -d --build --force-recreate app r2-archiver
+   ```
+
+3. Para archivar artefactos históricos ya presentes en `backend_storage`
+   (idempotente; no duplica filas ni re-sube un objeto ya archivado con el
+   mismo hash):
+
+   ```bash
+   docker compose run --rm r2-archiver backfill
+   ```
+
+4. Verifica el estado y readiness:
+
+   ```bash
+   docker compose ps r2-archiver
+   docker compose logs --tail=100 r2-archiver
+   docker compose exec r2-archiver curl -fsS http://127.0.0.1:9118/ready
+   ```
+
+   Las filas `ARCHIVED` en `fiscal_artifact_archives` muestran `bucket`,
+   `object_key`, `etag`, `archived_size` y `archived_at`; los errores quedan en
+   `last_error_code`/`last_error_message`. Los logs son JSON estructurado sin
+   credenciales, contenido de archivos ni URLs firmadas.
+
+5. Prueba manual de despliegue con bucket real (no forma parte de la suite
+   automática): emite una factura/boleta de prueba, espera a que la fila pase a
+   `ARCHIVED`, descarga `PDF`, `XML firmado` y `CDR` desde los links públicos
+   del modal y confirma que en R2 no existe ningún objeto `.zip`. Retira los
+   objetos de prueba manualmente si lo necesitas; el archivador no implementa
+   lifecycle ni borrado.
+
+### Rollback
+
+1. Apaga `LIBREFACT_R2_ARCHIVE_ENABLED=false` (o retira el servicio
+   `r2-archiver` del compose) para detener nuevas subidas sin afectar la
+   emisión SUNAT.
+2. Para retirar la integración, drena/limpia filas activas (`PENDING`,
+   `RUNNING`, `RETRY_WAIT`) de `fiscal_artifact_archives` y ejecuta el
+   downgrade de la migración `0020`.
+3. Los objetos ya subidos a R2 se conservan; su borrado requiere un
+   procedimiento manual o una política de lifecycle en Cloudflare con el token
+   R2. El archivado nunca reenvía documentos a SUNAT.
 
 ## Comandos útiles
 

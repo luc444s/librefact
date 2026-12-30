@@ -28,21 +28,33 @@ def normalize_host(value: str | None) -> str | None:
     return normalized
 
 
-TENANT_ADMIN_EXACT_PERMISSIONS = {
+TENANT_ADMIN_CORE_PERMISSIONS = {
     "core.auth.me",
     "core.plugin.runtime.read",
+    "core.audit.read",
+    "core.event.read",
+    "core.branches.read",
+    "core.branches.manage",
+    "core.documents.read",
+    "core.documents.manage",
+    "core.signatures.read",
+    "core.signatures.manage",
 }
-TENANT_ADMIN_PREFIXES = (
-    "configuracion.", "ventas.", "gre.",
-)
+
+
+def is_tenant_admin_permission(permission_name: str) -> bool:
+    """Grant every plugin-domain permission, but not core administration."""
+    if permission_name.startswith("core."):
+        return permission_name in TENANT_ADMIN_CORE_PERMISSIONS
+    return True
 
 
 def tenant_admin_permissions(db: Session) -> list[Permission]:
     permissions = db.scalars(select(Permission).order_by(Permission.name.asc())).all()
     return [
-        permission for permission in permissions
-        if permission.name in TENANT_ADMIN_EXACT_PERMISSIONS
-        or permission.name.startswith(TENANT_ADMIN_PREFIXES)
+        permission
+        for permission in permissions
+        if is_tenant_admin_permission(permission.name)
     ]
 
 

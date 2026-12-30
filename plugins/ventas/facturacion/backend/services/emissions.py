@@ -9,6 +9,7 @@ import tempfile
 import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from xml.etree import ElementTree
 
 from sqlalchemy import select
@@ -20,6 +21,7 @@ from plugins.ventas.facturacion.backend.config import configured_environment
 from plugins.ventas.facturacion.backend.models import FiscalEmission
 from plugins.ventas.facturacion.backend.services import (
     adapter_client,
+    artifact_archive,
     emission_items,
     events,
     sales_mapper,
@@ -48,6 +50,119 @@ def _cdr_storage_path(payload: dict) -> Path:
     doc_type = _document_type_code(payload)
     filename = f"{issuer_ruc}-{doc_type}-{serie}-{number}.zip"
     return Path("storage") / "sunat" / "cdr" / issuer_ruc / doc_type / f"{serie}-{number}" / filename
+
+
+def _pdf_storage_path(payload: dict) -> Path:
+    ruc, doc_type, series, number = _expected_xml_identity(payload)
+    filename = f"{ruc}-{doc_type}-{series}-{number}.pdf"
+    return Path("storage") / "sunat" / "pdf" / ruc / doc_type / f"{series}-{number}" / filename
+
+
+def _pdf_escape(value: object) -> str:
+    text = str(value if value is not None else "").replace("\r", " ").replace("\n", " ")
+    return text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+
+def _render_minimal_pdf(lines: list[str]) -> bytes:
+    commands: list[str] = ["BT /F1 10 Tf"]
+    y = 800
+    for line in lines[:45]:
+        commands.append(f"1 0 0 1 40 {y} Tm ({_pdf_escape(line)}) Tj")
+        y -= 16
+    commands.append("ET")
+    stream = "\n".join(commands).encode("latin-1", "replace")
+    objects = [
+        b"1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj",
+        b"2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj",
+        b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</Font<</F1 4 0 R>>>>/Contents 5 0 R>>endobj",
+        b"4 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj",
+        b"5 0 obj<</Length " + str(len(stream)).encode() + b">>stream\n" + stream + b"\nendstream endobj",
+    ]
+    pdf = bytearray(b"%PDF-1.4\n")
+    offsets = [0]
+    for obj in objects:
+        offsets.append(len(pdf))
+        pdf.extend(obj + b"\n")
+    xref = len(pdf)
+    pdf.extend(f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode())
+    for offset in offsets[1:]:
+        pdf.extend(f"{offset:010d} 00000 n \n".encode())
+    pdf.extend(
+        f"trailer<</Size {len(objects) + 1}/Root 1 0 R>>\nstartxref\n{xref}\n%%EOF\n".encode()
+    )
+    return bytes(pdf)
+
+
+def _emission_pdf_lines(payload: dict) -> list[str]:
+    try:
+        from plugins.ventas.facturacion.backend.schemas.preview import FiscalDocumentPreviewRead
+        from plugins.ventas.facturacion.backend.services import document_preview
+
+        preview = document_preview.build_emission_preview(
+            SimpleNamespace(
+                document_series=(payload.get("document") or {}).get("serie"),
+                document_number=(payload.get("document") or {}).get("number"),
+                document_type="FACTURA",
+                status="ACCEPTED",
+                environment=payload.get("environment"),
+                created_at=None,
+            ),
+            payload,
+        )
+    except Exception:  # noqa: BLE001 - snapshot may be partial in legacy unit tests
+        preview = None
+    if isinstance(preview, FiscalDocumentPreviewRead):
+        lines = [
+            f"COMPROBANTE {preview.document.document_type} {preview.document.formatted_number}",
+            f"RUC: {preview.issuer.ruc or ''}",
+            f"RAZON SOCIAL: {preview.issuer.legal_name or ''}",
+            f"CLIENTE: {preview.customer.legal_name or ''} {preview.customer.document_number or ''}".strip(),
+            f"FECHA: {preview.document.issue_date or ''}",
+            f"MONEDA: {preview.document.currency}",
+            "",
+        ]
+        for item in preview.items:
+            lines.append(
+                f"{item.line}. {item.description} | {item.quantity} x {item.unit_value} = {item.total}"
+            )
+        lines.extend(
+            [
+                "",
+                f"GRAVADA: {preview.totals.taxable}",
+                f"IGV: {preview.totals.igv}",
+                f"TOTAL: {preview.totals.total}",
+            ]
+        )
+        return lines
+    document = payload.get("document") if isinstance(payload.get("document"), dict) else {}
+    issuer = payload.get("issuer") if isinstance(payload.get("issuer"), dict) else {}
+    totals = payload.get("totals") if isinstance(payload.get("totals"), dict) else {}
+    return [
+        f"COMPROBANTE {document.get('serie', '')}-{document.get('number', '')}",
+        f"RUC: {issuer.get('ruc', '')}",
+        f"RAZON SOCIAL: {issuer.get('legal_name', '')}",
+        f"TOTAL: {totals.get('total', '')}",
+    ]
+
+
+def _ensure_emission_pdf(emission: FiscalEmission, payload: dict) -> None:
+    ruc, doc_type, series, number = _expected_xml_identity(payload)
+    if not ruc or not series or not number:
+        return
+    existing_path = getattr(emission, "pdf_path", None)
+    if existing_path:
+        candidate = (_PROJECT_ROOT / existing_path).resolve()
+        storage_root = (_PROJECT_ROOT / "storage" / "sunat" / "pdf").resolve()
+        if storage_root in candidate.parents and candidate.is_file():
+            return
+    pdf = _render_minimal_pdf(_emission_pdf_lines(payload))
+    relative = _pdf_storage_path(payload)
+    absolute = _PROJECT_ROOT / relative
+    absolute.parent.mkdir(parents=True, exist_ok=True)
+    if not absolute.exists() or absolute.read_bytes() != pdf:
+        absolute.write_bytes(pdf)
+    emission.pdf_path = str(relative)
+    emission.pdf_hash = hashlib.sha256(pdf).hexdigest()
 
 
 def _expected_xml_identity(payload: dict) -> tuple[str, str, str, str]:
@@ -141,6 +256,7 @@ def _prepare_and_commit(db: Session, emission: FiscalEmission, payload: dict) ->
         else:
             signed = adapter_client.sign_document(payload)
             xml_bytes = _persist_signed_xml(emission, payload, signed)
+        _safe_enqueue_emission_artifacts(db, emission)
         # A flush is not durability. Commit the fiscal identity and artifact
         # metadata before the caller is allowed to open transport.
         db.commit()
@@ -275,6 +391,27 @@ def _apply_adapter_result(emission: FiscalEmission, payload: dict, result: dict)
         # rejections. They must be reconciled by identity.
         emission.status = "UNKNOWN"
 
+    if emission.status in ("ACCEPTED", "ACCEPTED_WITH_OBSERVATIONS", "REJECTED"):
+        try:
+            _ensure_emission_pdf(emission, payload)
+        except Exception as exc:  # noqa: BLE001 - PDF must not affect SUNAT outcome
+            artifact_archive._log(
+                "r2_emission_pdf_failed",
+                emission_id=getattr(emission, "id", None),
+                error_type=type(exc).__name__,
+            )
+
+
+def _safe_enqueue_emission_artifacts(db: Session, emission: FiscalEmission) -> None:
+    try:
+        artifact_archive.enqueue_emission_artifacts(db, emission, root=_PROJECT_ROOT)
+    except Exception as exc:  # noqa: BLE001 - outbox must never block emission
+        artifact_archive._log(
+            "r2_archive_enqueue_failed",
+            entity_id=getattr(emission, "id", None),
+            error_type=type(exc).__name__,
+        )
+
 
 def _enqueue_if_unknown(db: Session, emission: FiscalEmission) -> None:
     if emission.status == "UNKNOWN":
@@ -377,6 +514,7 @@ def emit_order(db: Session, *, tenant_id: str, order_id: str) -> FiscalEmission:
         return emission
 
     _apply_adapter_result(emission, payload, result)
+    _safe_enqueue_emission_artifacts(db, emission)
     _enqueue_if_unknown(db, emission)
     _notify_change(db, emission)
 
@@ -436,6 +574,7 @@ def retry_emission(db: Session, *, tenant_id: str, emission_id: str) -> FiscalEm
         return emission
 
     _apply_adapter_result(emission, payload, result)
+    _safe_enqueue_emission_artifacts(db, emission)
     _enqueue_if_unknown(db, emission)
     _notify_change(db, emission)
 
@@ -462,6 +601,8 @@ def reconcile_emission(db: Session, *, tenant_id: str, emission_id: str) -> Fisc
     elif status == "rejected":
         _apply_adapter_result(emission, payload, result)
     # Missing/not-found/invalid/technical results deliberately preserve UNKNOWN.
+    if emission.status in ("ACCEPTED", "REJECTED"):
+        _safe_enqueue_emission_artifacts(db, emission)
     _notify_change(db, emission)
     db.flush()
     return emission
