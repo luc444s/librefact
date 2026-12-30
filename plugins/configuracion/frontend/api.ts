@@ -14,6 +14,11 @@ import type {
   NubefactCredentialCreate,
   NubefactCredentialCreated,
   NubefactCredentialState,
+  R2ArchiveStatus,
+  R2BackfillStartResult,
+  R2BackfillStatus,
+  R2ConnectionCheckResult,
+  R2RetryFailedResult,
 } from "./types";
 
 const CONFIGURACION_BASE = "/api/v1/plugins/configuracion";
@@ -26,7 +31,11 @@ export const configuracionKeys = {
   greCredentials: (environment: GreCredentialEnvironment) =>
     ["configuracion", "gre-credentials", environment] as const,
   nubefactCredentials: (page: number) => ["configuracion", "nubefact-compatible", page] as const,
+  r2ArchiveStatus: ["configuracion", "r2-archive", "status"] as const,
+  r2ArchiveBackfillStatus: ["configuracion", "r2-archive", "backfill-status"] as const,
 };
+
+const R2_ARCHIVE_BASE = `${CONFIGURACION_BASE}/billing/r2-archive`;
 
 export async function getFiscalEnvironment(): Promise<FiscalEnvironment> {
   return apiRequest(`${CONFIGURACION_BASE}/billing/fiscal-environment`);
@@ -134,4 +143,24 @@ export async function verifyGreCredentials(
   return apiRequest(`${CONFIGURACION_BASE}/billing/gre-credentials/${environment}/verify`, {
     method: "POST",
   });
+}
+
+export async function getR2ArchiveStatus(): Promise<R2ArchiveStatus> {
+  return apiRequest(`${R2_ARCHIVE_BASE}/status`);
+}
+
+export async function checkR2ArchiveConnection(): Promise<R2ConnectionCheckResult> {
+  return apiRequest(`${R2_ARCHIVE_BASE}/check`, { method: "POST" });
+}
+
+export async function startR2ArchiveBackfill(): Promise<R2BackfillStartResult> {
+  return apiRequest(`${R2_ARCHIVE_BASE}/backfill`, { method: "POST" });
+}
+
+export async function getR2ArchiveBackfillStatus(): Promise<R2BackfillStatus> {
+  return apiRequest(`${R2_ARCHIVE_BASE}/backfill/status`);
+}
+
+export async function retryR2ArchiveFailed(): Promise<R2RetryFailedResult> {
+  return apiRequest(`${R2_ARCHIVE_BASE}/retry-failed`, { method: "POST" });
 }

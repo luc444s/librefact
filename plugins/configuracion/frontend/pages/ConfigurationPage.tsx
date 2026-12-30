@@ -9,6 +9,7 @@ import { CertificateSettings } from "../components/CertificateDialog";
 import { GreCredentialSettings } from "../components/GreCredentialSettings";
 import { NubefactCompatibleSettings } from "../components/NubefactCompatibleSettings";
 import { FiscalEnvironmentSettings } from "../components/FiscalEnvironmentSettings";
+import { R2ArchiveSettings } from "../components/R2ArchiveSettings";
 import { DocumentSeriesPage } from "./DocumentSeriesPage";
 
 export function ConfigurationPage() {
@@ -44,6 +45,13 @@ export function ConfigurationPage() {
       value: "nubefact-compatible",
       label: "API Nubefact-compatible",
       content: <NubefactCompatibleSettings />,
+    });
+  }
+  if (permissions.includes("configuracion.r2_archive.read")) {
+    tabs.push({
+      value: "r2-archive",
+      label: "Archivo R2",
+      content: <R2ArchiveSettings />,
     });
   }
 

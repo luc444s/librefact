@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::postgres::PgPool;
 use sqlx::Row;
@@ -10,7 +11,7 @@ use crate::key::{normalize_document_type, normalize_environment, normalize_numbe
 use crate::model::ArtifactKind;
 use crate::storage::Storage;
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BackfillSummary {
     pub scanned: u64,
     pub queued: u64,
@@ -22,10 +23,20 @@ pub async fn run_backfill(
     storage: &Storage,
     max_attempts: i32,
 ) -> Result<BackfillSummary, sqlx::Error> {
+    run_backfill_for_tenant(pool, storage, max_attempts, None).await
+}
+
+pub async fn run_backfill_for_tenant(
+    pool: &PgPool,
+    storage: &Storage,
+    max_attempts: i32,
+    tenant_id: Option<&str>,
+) -> Result<BackfillSummary, sqlx::Error> {
     let mut summary = BackfillSummary::default();
-    backfill_emissions(pool, storage, max_attempts, &mut summary).await?;
-    backfill_notes(pool, storage, max_attempts, &mut summary).await?;
+    backfill_emissions(pool, storage, max_attempts, tenant_id, &mut summary).await?;
+    backfill_notes(pool, storage, max_attempts, tenant_id, &mut summary).await?;
     info!(
+        tenant_id = tenant_id.unwrap_or(""),
         scanned = summary.scanned,
         queued = summary.queued,
         skipped = summary.skipped,
@@ -38,17 +49,32 @@ async fn backfill_emissions(
     pool: &PgPool,
     storage: &Storage,
     max_attempts: i32,
+    tenant_id: Option<&str>,
     summary: &mut BackfillSummary,
 ) -> Result<(), sqlx::Error> {
-    let rows = sqlx::query(
-        r#"
-        SELECT id, tenant_id, environment, document_type, document_series,
-               document_number, request_payload, xml_path, cdr_zip_path, pdf_path
-        FROM fiscal_emissions
-        "#,
-    )
-    .fetch_all(pool)
-    .await?;
+    let rows = if let Some(tenant_id) = tenant_id {
+        sqlx::query(
+            r#"
+            SELECT id, tenant_id, environment, document_type, document_series,
+                   document_number, request_payload, xml_path, cdr_zip_path, pdf_path
+            FROM fiscal_emissions
+            WHERE tenant_id = $1
+            "#,
+        )
+        .bind(tenant_id)
+        .fetch_all(pool)
+        .await?
+    } else {
+        sqlx::query(
+            r#"
+            SELECT id, tenant_id, environment, document_type, document_series,
+                   document_number, request_payload, xml_path, cdr_zip_path, pdf_path
+            FROM fiscal_emissions
+            "#,
+        )
+        .fetch_all(pool)
+        .await?
+    };
     for row in rows {
         summary.scanned += 1;
         let id: String = row.try_get("id")?;
@@ -141,20 +167,36 @@ async fn backfill_notes(
     pool: &PgPool,
     storage: &Storage,
     max_attempts: i32,
+    tenant_id: Option<&str>,
     summary: &mut BackfillSummary,
 ) -> Result<(), sqlx::Error> {
     for (table, entity_type, default_doc) in [
         ("fiscal_credit_notes", "CREDIT_NOTE", "07"),
         ("fiscal_debit_notes", "DEBIT_NOTE", "08"),
     ] {
-        let sql = format!(
-            r#"
-            SELECT id, tenant_id, environment, issuer_ruc, document_type, series,
-                   number, xml_path, cdr_path, pdf_path
-            FROM {table}
-            "#
-        );
-        let rows = sqlx::query(&sql).fetch_all(pool).await?;
+        let rows = if let Some(tenant_id) = tenant_id {
+            let sql = format!(
+                r#"
+                SELECT id, tenant_id, environment, issuer_ruc, document_type, series,
+                       number, xml_path, cdr_path, pdf_path
+                FROM {table}
+                WHERE tenant_id = $1
+                "#
+            );
+            sqlx::query(&sql)
+                .bind(tenant_id)
+                .fetch_all(pool)
+                .await?
+        } else {
+            let sql = format!(
+                r#"
+                SELECT id, tenant_id, environment, issuer_ruc, document_type, series,
+                       number, xml_path, cdr_path, pdf_path
+                FROM {table}
+                "#
+            );
+            sqlx::query(&sql).fetch_all(pool).await?
+        };
         for row in rows {
             summary.scanned += 1;
             let id: String = row.try_get("id")?;

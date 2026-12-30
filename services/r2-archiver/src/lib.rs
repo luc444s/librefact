@@ -2,6 +2,7 @@ pub mod backfill;
 pub mod backoff;
 pub mod cdr;
 pub mod config;
+pub mod control;
 pub mod health;
 pub mod key;
 pub mod model;

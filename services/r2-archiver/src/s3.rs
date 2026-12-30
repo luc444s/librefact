@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use hmac::{Hmac, Mac};
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue, ETAG};
 use reqwest::StatusCode;
+use serde::Serialize;
 use sha2::{Digest, Sha256};
 use url::Url;
 
@@ -62,6 +63,37 @@ pub struct PutOutcome {
     pub etag: Option<String>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ConnectionCheck {
+    pub ok: bool,
+    pub checked_at: DateTime<Utc>,
+    pub latency_ms: Option<u64>,
+    pub error_code: Option<String>,
+    pub message: Option<String>,
+}
+
+impl ConnectionCheck {
+    fn success(checked_at: DateTime<Utc>, latency_ms: u64) -> Self {
+        Self {
+            ok: true,
+            checked_at,
+            latency_ms: Some(latency_ms),
+            error_code: None,
+            message: None,
+        }
+    }
+
+    fn failure(checked_at: DateTime<Utc>, code: &str, message: &str) -> Self {
+        Self {
+            ok: false,
+            checked_at,
+            latency_ms: None,
+            error_code: Some(code.to_string()),
+            message: Some(message.to_string()),
+        }
+    }
+}
+
 #[async_trait]
 pub trait ObjectStore: Send + Sync {
     async fn head(&self, key: &str) -> Result<Option<ObjectHead>, StoreError>;
@@ -104,6 +136,80 @@ impl S3Client {
             secret_access_key: secret_access_key.to_string(),
             client,
         })
+    }
+
+    pub async fn check_bucket_connection(&self) -> ConnectionCheck {
+        let started = Instant::now();
+        let encoded_bucket = encode_uri_segment(&self.bucket);
+        let canonical_uri = format!("/{encoded_bucket}");
+        let url = format!("{}{}", self.endpoint, canonical_uri);
+        let headers = self.signed_headers(
+            "HEAD",
+            &canonical_uri,
+            &BTreeMap::new(),
+            &sha256_hex(b""),
+            Utc::now(),
+        );
+        let mut header_map = HeaderMap::new();
+        for (name, value) in headers {
+            let Ok(header_name) = HeaderName::from_bytes(name.as_bytes()) else {
+                return ConnectionCheck::failure(
+                    Utc::now(),
+                    "R2_SIGN_ERROR",
+                    "No se pudo firmar la solicitud a R2",
+                );
+            };
+            let Ok(header_value) = HeaderValue::from_str(&value) else {
+                return ConnectionCheck::failure(
+                    Utc::now(),
+                    "R2_SIGN_ERROR",
+                    "No se pudo firmar la solicitud a R2",
+                );
+            };
+            header_map.insert(header_name, header_value);
+        }
+        let response = self
+            .client
+            .head(url)
+            .headers(header_map)
+            .timeout(Duration::from_secs(5))
+            .send()
+            .await;
+        let checked_at = Utc::now();
+        match response {
+            Ok(response) => {
+                let status = response.status();
+                if status.is_success() {
+                    let latency_ms = started.elapsed().as_millis() as u64;
+                    return ConnectionCheck::success(checked_at, latency_ms);
+                }
+                match status.as_u16() {
+                    401 | 403 => ConnectionCheck::failure(
+                        checked_at,
+                        "R2_UNAUTHORIZED",
+                        "Credenciales R2 rechazadas",
+                    ),
+                    404 => {
+                        ConnectionCheck::failure(checked_at, "R2_NOT_FOUND", "Bucket R2 no encontrado")
+                    }
+                    code => {
+                        let error_code = format!("R2_HTTP_{code}");
+                        let message = format!("R2 respondió HTTP {code}");
+                        ConnectionCheck::failure(checked_at, &error_code, &message)
+                    }
+                }
+            }
+            Err(error) if error.is_timeout() => ConnectionCheck::failure(
+                checked_at,
+                "R2_TIMEOUT",
+                "Tiempo de espera agotado al contactar R2",
+            ),
+            Err(_) => ConnectionCheck::failure(
+                checked_at,
+                "R2_UNREACHABLE",
+                "No se pudo contactar el servicio R2",
+            ),
+        }
     }
 
     #[allow(dead_code)]

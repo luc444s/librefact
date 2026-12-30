@@ -134,3 +134,67 @@ export type NubefactCredentialCreated = {
   token: string;
   token_id: string;
 };
+
+export type R2ArchiveCounts = {
+  pending: number;
+  running: number;
+  retry_wait: number;
+  archived: number;
+  failed: number;
+  cancelled: number;
+  total: number;
+};
+
+export type R2ArchiveFailure = {
+  id: string;
+  entity_type: string;
+  entity_id: string;
+  artifact_kind: string;
+  document_type: string;
+  series: string;
+  number: number;
+  error_code: string | null;
+  error_message: string | null;
+  updated_at: string | null;
+};
+
+export type R2ArchiveStatus = {
+  enabled: boolean;
+  config_error: boolean;
+  public_base_url_configured: boolean;
+  counts: R2ArchiveCounts;
+  failures: R2ArchiveFailure[];
+};
+
+export type R2ConnectionCheckResult = {
+  ok: boolean;
+  checked_at: string | null;
+  latency_ms: number | null;
+  error_code: string | null;
+  message: string | null;
+};
+
+export type R2BackfillStartResult = {
+  status: "RUNNING";
+};
+
+export type R2BackfillSummary = {
+  scanned: number;
+  queued: number;
+  skipped: number;
+};
+
+export type R2BackfillState = "IDLE" | "RUNNING" | "COMPLETED" | "FAILED" | "UNAVAILABLE";
+
+export type R2BackfillStatus = {
+  status: R2BackfillState;
+  started_at: string | null;
+  finished_at: string | null;
+  summary: R2BackfillSummary | null;
+  error_code: string | null;
+  message: string | null;
+};
+
+export type R2RetryFailedResult = {
+  requeued: number;
+};

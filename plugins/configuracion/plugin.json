@@ -14,7 +14,9 @@
     "configuracion.gre_credentials.read",
     "configuracion.gre_credentials.manage",
     "configuracion.fiscal_environment.read",
-    "configuracion.fiscal_environment.manage"
+    "configuracion.fiscal_environment.manage",
+    "configuracion.r2_archive.read",
+    "configuracion.r2_archive.manage"
   ],
   "events": [],
   "description": "Configuración fiscal de series, correlativos y certificado SUNAT"

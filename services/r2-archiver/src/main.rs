@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use r2_archiver::backfill::run_backfill;
 use r2_archiver::config::{Config, ConfigError};
+use r2_archiver::control::ControlState;
 use r2_archiver::health;
 use r2_archiver::queue::{self, ArchiveQueue};
 use r2_archiver::s3::S3Client;
@@ -63,21 +64,26 @@ async fn run() -> Result<(), StartupError> {
         return Ok(());
     }
 
-    let admin_pool = pool.clone();
-    let health_bind = config.health_bind.clone();
-    let health_task = tokio::spawn(async move {
-        if let Err(error) = health::serve(admin_pool, &health_bind).await {
-            error!(error = %error, "r2_archiver_health_server_failed");
-        }
-    });
-
-    let store = S3Client::new(
+    let store = Arc::new(S3Client::new(
         &config.endpoint,
         &config.bucket,
         &config.region,
         &config.access_key_id,
         &config.secret_access_key,
-    )?;
+    )?);
+    let health_bind = config.health_bind.clone();
+    let control_state = ControlState::new(
+        pool.clone(),
+        storage.clone(),
+        config.max_attempts,
+        store.clone(),
+    );
+    let health_task = tokio::spawn(async move {
+        if let Err(error) = health::serve_with_control(&health_bind, control_state).await {
+            error!(error = %error, "r2_archiver_health_server_failed");
+        }
+    });
+
     let queue = Arc::new(ArchiveQueue::new(pool, config.lease_seconds));
     let worker_id = format!(
         "{}-{}-{}",
@@ -85,13 +91,7 @@ async fn run() -> Result<(), StartupError> {
         std::process::id(),
         uuid::Uuid::new_v4()
     );
-    let worker = ArchiveWorker::new(
-        config,
-        queue,
-        Arc::new(store),
-        storage,
-        worker_id,
-    );
+    let worker = ArchiveWorker::new(config, queue, store, storage, worker_id);
     let (shutdown, handle) = Shutdown::new();
     tokio::spawn(async move {
         wait_for_shutdown_signal().await;

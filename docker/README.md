@@ -218,9 +218,14 @@ obligatorias:
 
 Opcionales: `LIBREFACT_R2_REGION` (`auto`), `LIBREFACT_R2_PREFIX` (`tutofact`),
 `LIBREFACT_R2_CONCURRENCY` (`4`), `LIBREFACT_R2_POLL_INTERVAL_MS` (`1000`),
-`LIBREFACT_R2_LEASE_SECONDS` (`60`), `LIBREFACT_R2_MAX_ATTEMPTS` (`8`) y
-`LIBREFACT_R2_HEALTH_BIND` (`127.0.0.1:9118`). No se publica ningún puerto del
-servicio al host.
+`LIBREFACT_R2_LEASE_SECONDS` (`60`), `LIBREFACT_R2_MAX_ATTEMPTS` (`8`),
+`LIBREFACT_R2_HEALTH_BIND` (`127.0.0.1:9118` por defecto en el binario) y
+`LIBREFACT_R2_CONTROL_URL` (`http://r2-archiver:9118` por defecto en Compose,
+solo necesario si se sobrescribe la URL interna desde `app`). En Compose el
+servicio escucha en `LIBREFACT_R2_HEALTH_BIND_DOCKER` (`0.0.0.0:9118`) para ser
+accesible solo dentro de la red interna `default`; no se publica ningún puerto
+del servicio al host. Si el binding se cambia en un contenedor debe ser
+alcanzable desde la red interna de Compose.
 
 El bucket puede configurarse como público mediante un dominio R2.dev o un
 dominio propio en Cloudflare; la app no firma URLs ni gestiona acceso por
@@ -234,22 +239,50 @@ ese bucket). No uses credenciales de cuenta con permisos de administración ni
 de otros buckets. Las credenciales solo se pasan al contenedor `r2-archiver` y
 a la app solo se le pasa el flag y la URL pública para construir enlaces.
 
+### Pestaña Configuración > Archivo R2
+
+Con el plugin `configuracion` habilitado y la migración `0011` aplicada, los
+usuarios con `configuracion.r2_archive.read` ven la pestaña **Archivo R2** en
+Configuración con los conteos de la cola del tenant, la bandera R2 activa y los
+últimos fallos saneados (sin rutas locales ni secretos). Quienes además tienen
+`configuracion.r2_archive.manage` disponen de:
+
+- **Probar conexión**: ejecuta un `HEAD` autenticado al bucket desde
+  `r2-archiver` y muestra OK/latencia o el fallo saneado.
+- **Sincronizar facturas legacy**: lanza un backfill idempotente acotado al
+  tenant autenticado y muestra el progreso con resumen `scanned/queued/skipped`.
+- **Reintentar fallidos**: devuelve a `PENDING` solo las filas `FAILED` del
+  tenant actual.
+
+La app Python actúa como proxy autenticado hacia `LIBREFACT_R2_CONTROL_URL`
+(`http://r2-archiver:9118` en Compose). Las credenciales R2 siguen viviendo solo
+en el contenedor `r2-archiver`. Con `LIBREFACT_R2_ARCHIVE_ENABLED=false` estas
+acciones responden `409` sin hacer llamadas de red ni escrituras.
+
 ### Operación y backfill
 
-1. Aplica la migración `0020` (el arranque de `app` la aplica automáticamente).
+1. Aplica las migraciones `0020` (outbox R2) y `0011` de `configuracion`
+   (permisos de la pestaña); el arranque de `app` las aplica automáticamente.
 2. Configura las variables R2 en `.env` y recrea `app` y `r2-archiver`:
 
    ```bash
    docker compose up -d --build --force-recreate app r2-archiver
    ```
 
-3. Para archivar artefactos históricos ya presentes en `backend_storage`
-   (idempotente; no duplica filas ni re-sube un objeto ya archivado con el
-   mismo hash):
+3. Desde **Configuración > Archivo R2** puedes sincronizar los artefactos
+   históricos del tenant actual. Para un backfill **global** (todos los tenants)
+   por CLI —equivalente al modo histórico— usa:
 
    ```bash
    docker compose run --rm r2-archiver backfill
    ```
+
+   Ambos modos son idempotentes: no duplican filas ni re-suben un objeto ya
+   archivado con el mismo hash y nunca reenvían documentos a SUNAT. El estado
+   del último backfill iniciado desde la UI vive en memoria del proceso
+   `r2-archiver`: reiniciar el servicio lo devuelve a `IDLE`, pero las filas
+   `PENDING` de `fiscal_artifact_archives` se conservan y el worker continúa
+   procesándolas.
 
 4. Verifica el estado y readiness:
 
