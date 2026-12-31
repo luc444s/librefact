@@ -6,12 +6,14 @@ import {
   getR2ArchiveStatus,
   retryR2ArchiveFailed,
   startR2ArchiveBackfill,
+  syncR2ArchivePdfs,
 } from "../../../plugins/configuracion/frontend/api";
 import {
   r2ArchiveCounterCards,
   r2BackfillStatusLabel,
   r2BackfillSummaryText,
   r2ConnectionResultText,
+  r2PdfSyncSummaryText,
 } from "../../../plugins/configuracion/frontend/components/R2ArchiveSettings";
 import type { R2ArchiveCounts, R2BackfillStatus } from "../../../plugins/configuracion/frontend/types";
 
@@ -90,6 +92,15 @@ describe("R2 archive presentation helpers", () => {
     ).toContain("BACKFILL_FAILED");
     expect(r2BackfillSummaryText({ ...completed, status: "RUNNING" })).toBeNull();
   });
+
+  it("formats pdf sync summaries", () => {
+    expect(
+      r2PdfSyncSummaryText({ scanned: 10, generated: 6, queued: 6, skipped: 2 }),
+    ).toBe("Revisados: 10 · PDFs generados: 6 · Encolados: 6 · Omitidos: 2.");
+    expect(
+      r2PdfSyncSummaryText({ scanned: 3, generated: 3, queued: 3, skipped: 0 }),
+    ).toBe("Revisados: 3 · PDFs generados: 3 · Encolados: 3.");
+  });
 });
 
 describe("R2 archive API client contract", () => {
@@ -119,6 +130,7 @@ describe("R2 archive API client contract", () => {
     await startR2ArchiveBackfill();
     await getR2ArchiveBackfillStatus();
     await retryR2ArchiveFailed();
+    await syncR2ArchivePdfs();
 
     const base = "/api/v1/plugins/configuracion/billing/r2-archive";
     expect(calls[0].url).toContain(`${base}/status`);
@@ -131,5 +143,7 @@ describe("R2 archive API client contract", () => {
     expect(calls[3].init?.method ?? "GET").toBe("GET");
     expect(calls[4].url).toContain(`${base}/retry-failed`);
     expect(calls[4].init?.method).toBe("POST");
+    expect(calls[5].url).toContain(`${base}/sync-pdfs`);
+    expect(calls[5].init?.method).toBe("POST");
   });
 });

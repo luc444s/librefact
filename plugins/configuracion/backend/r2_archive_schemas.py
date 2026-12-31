@@ -68,3 +68,10 @@ class R2BackfillStatus(BaseModel):
 
 class R2RetryFailedResult(BaseModel):
     requeued: int
+
+
+class R2PdfSyncResult(BaseModel):
+    scanned: int = 0
+    generated: int = 0
+    queued: int = 0
+    skipped: int = 0

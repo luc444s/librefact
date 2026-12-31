@@ -12,12 +12,14 @@ import {
   getR2ArchiveStatus,
   retryR2ArchiveFailed,
   startR2ArchiveBackfill,
+  syncR2ArchivePdfs,
 } from "../api";
 import type {
   R2ArchiveCounts,
   R2BackfillState,
   R2BackfillStatus,
   R2ConnectionCheckResult,
+  R2PdfSyncResult,
 } from "../types";
 
 export const R2_ARCHIVE_COUNTERS: Array<{ key: keyof R2ArchiveCounts; label: string }> = [
@@ -76,6 +78,11 @@ export function r2BackfillSummaryText(backfill: R2BackfillStatus): string | null
   return null;
 }
 
+export function r2PdfSyncSummaryText(result: R2PdfSyncResult): string {
+  const skipped = result.skipped > 0 ? ` · Omitidos: ${result.skipped}` : "";
+  return `Revisados: ${result.scanned} · PDFs generados: ${result.generated} · Encolados: ${result.queued}${skipped}.`;
+}
+
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Error inesperado.";
 }
@@ -127,6 +134,21 @@ export function R2ArchiveSettings() {
     },
   });
 
+  const pdfSyncMutation = useMutation({
+    mutationFn: syncR2ArchivePdfs,
+    onSuccess: async (result) => {
+      setActionError(null);
+      setConnectionResult(null);
+      setFeedback(r2PdfSyncSummaryText(result));
+      await queryClient.invalidateQueries({
+        queryKey: configuracionKeys.r2ArchiveStatus,
+      });
+    },
+    onError: (error) => {
+      setActionError(errorMessage(error));
+    },
+  });
+
   const retryMutation = useMutation({
     mutationFn: retryR2ArchiveFailed,
     onSuccess: async (result) => {
@@ -169,6 +191,16 @@ export function R2ArchiveSettings() {
     setFeedback(null);
     setConnectionResult(null);
     backfillMutation.mutate();
+  }
+
+  function handleSyncPdfs() {
+    if (!canManage) {
+      return;
+    }
+    setActionError(null);
+    setFeedback(null);
+    setConnectionResult(null);
+    pdfSyncMutation.mutate();
   }
 
   function handleRetryFailed() {
@@ -258,6 +290,14 @@ export function R2ArchiveSettings() {
               onClick={handleBackfill}
             >
               {backfillRunning ? "Sincronizando…" : "Sincronizar facturas legacy"}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={pdfSyncMutation.isPending || !status?.enabled}
+              onClick={handleSyncPdfs}
+            >
+              {pdfSyncMutation.isPending ? "Sincronizando PDFs…" : "Sincronizar PDFs"}
             </Button>
             <Button
               type="button"

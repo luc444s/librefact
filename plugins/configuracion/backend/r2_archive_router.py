@@ -21,6 +21,7 @@ from plugins.configuracion.backend.r2_archive_schemas import (
     R2BackfillStart,
     R2BackfillStatus,
     R2ConnectionCheck,
+    R2PdfSyncResult,
     R2RetryFailedResult,
 )
 from plugins.configuracion.backend.r2_archive_services import (
@@ -30,6 +31,7 @@ from plugins.configuracion.backend.r2_archive_services import (
     get_status,
     retry_failed,
     start_backfill,
+    sync_pdfs,
 )
 
 r2_archive_router = APIRouter(tags=["configuracion"])
@@ -130,6 +132,24 @@ def post_r2_archive_retry_failed(
         result = retry_failed(db, tenant_id=tenant_context.current_tenant_id)
         db.commit()
         return R2RetryFailedResult.model_validate(result)
+    except R2ArchiveDisabledError as exc:
+        db.rollback()
+        _raise(exc)
+
+
+@r2_archive_router.post(
+    f"{BASE}/sync-pdfs",
+    response_model=R2PdfSyncResult,
+    dependencies=[MANAGE],
+)
+def post_r2_archive_sync_pdfs(
+    tenant_context: TenantContext = TENANT,
+    db: Session = DB,
+) -> R2PdfSyncResult:
+    try:
+        result = sync_pdfs(db, tenant_id=tenant_context.current_tenant_id)
+        db.commit()
+        return R2PdfSyncResult.model_validate(result)
     except R2ArchiveDisabledError as exc:
         db.rollback()
         _raise(exc)

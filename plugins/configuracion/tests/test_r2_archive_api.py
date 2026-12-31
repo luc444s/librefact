@@ -18,6 +18,7 @@ from plugins.configuracion.backend.r2_archive_router import (
     post_r2_archive_backfill,
     post_r2_archive_check,
     post_r2_archive_retry_failed,
+    post_r2_archive_sync_pdfs,
     r2_archive_router,
     read_r2_archive_backfill_status,
     read_r2_archive_status,
@@ -201,6 +202,11 @@ def test_disabled_actions_return_409_without_network_or_writes(db, monkeypatch):
     assert retry_error.value.status_code == 409
     assert retry_error.value.detail["code"] == "R2_ARCHIVING_DISABLED"
 
+    with pytest.raises(HTTPException) as sync_error:
+        post_r2_archive_sync_pdfs(tenant_context=TENANT_A, db=db)
+    assert sync_error.value.status_code == 409
+    assert sync_error.value.detail["code"] == "R2_ARCHIVING_DISABLED"
+
     status = db.execute(
         text("SELECT status, attempt_count FROM fiscal_artifact_archives WHERE id = 'failed-a'")
     ).one()
@@ -364,6 +370,7 @@ def test_routes_have_read_and_manage_permissions():
         "/billing/r2-archive/check",
         "/billing/r2-archive/backfill",
         "/billing/r2-archive/retry-failed",
+        "/billing/r2-archive/sync-pdfs",
     ):
         assert "configuracion.r2_archive.manage" in by_path[(path, ("POST",))]
 

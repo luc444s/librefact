@@ -18,6 +18,7 @@ import type {
   R2BackfillStartResult,
   R2BackfillStatus,
   R2ConnectionCheckResult,
+  R2PdfSyncResult,
   R2RetryFailedResult,
 } from "./types";
 
@@ -163,4 +164,8 @@ export async function getR2ArchiveBackfillStatus(): Promise<R2BackfillStatus> {
 
 export async function retryR2ArchiveFailed(): Promise<R2RetryFailedResult> {
   return apiRequest(`${R2_ARCHIVE_BASE}/retry-failed`, { method: "POST" });
+}
+
+export async function syncR2ArchivePdfs(): Promise<R2PdfSyncResult> {
+  return apiRequest(`${R2_ARCHIVE_BASE}/sync-pdfs`, { method: "POST" });
 }

@@ -198,3 +198,10 @@ export type R2BackfillStatus = {
 export type R2RetryFailedResult = {
   requeued: number;
 };
+
+export type R2PdfSyncResult = {
+  scanned: number;
+  generated: number;
+  queued: number;
+  skipped: number;
+};

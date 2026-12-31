@@ -161,6 +161,19 @@ def backfill_status() -> dict:
         }
 
 
+
+def sync_pdfs(db: Session, *, tenant_id: str) -> dict:
+    ensure_enabled()
+    from plugins.ventas.facturacion.backend.services import pdf_sync
+
+    result = pdf_sync.sync_tenant_pdfs(db, tenant_id=tenant_id)
+    logger.info(
+        "r2_pdf_sync",
+        extra={"event": "r2_pdf_sync", "tenant_id": tenant_id, **result},
+    )
+    return result
+
+
 def retry_failed(db: Session, *, tenant_id: str) -> dict:
     ensure_enabled()
     result = db.execute(
@@ -188,4 +201,5 @@ __all__ = [
     "get_status",
     "retry_failed",
     "start_backfill",
+    "sync_pdfs",
 ]

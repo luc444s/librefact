@@ -10,6 +10,7 @@ Guía operativa para aplicar ADD con un nivel de ceremonia proporcional.
   proveedores) se implementan en **Rust**. El backend Python existente se
   mantiene y solo se adapta lo mínimo necesario para exponer o consumir esas
   integraciones.
+- Todo servicio Rust: **async-first**.
 - El backend Python está en **estrangulamiento progresivo**: cada capacidad
   nueva nace en Rust y el código Python equivalente se retira cuando el
   servicio Rust lo reemplaza, hasta que el backend Python desaparezca.
