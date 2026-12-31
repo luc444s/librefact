@@ -14,6 +14,7 @@ import { AppLayout } from "@/shared/layout/AppLayout";
 import { useAuthStore } from "../features/auth/store";
 import { uiLandingPath } from "../features/shell/navigation";
 import { TenantsPage } from "../features/tenants/TenantsPage";
+import { FiscalLookupPage } from "../features/public/FiscalLookupPage";
 
 function RootRedirect() {
   const token = useAuthStore((state) => state.token);
@@ -46,6 +47,10 @@ export const appRouter = createBrowserRouter([
   {
     path: "/login",
     element: <LoginPage />,
+  },
+  {
+    path: "/:ruc",
+    element: <FiscalLookupPage />,
   },
   {
     path: "/app",

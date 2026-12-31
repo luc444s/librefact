@@ -165,6 +165,33 @@ services:
       start_period: 30s
       retries: 5
 
+  fiscal-public-api:
+    build:
+      context: .
+      dockerfile: docker/fiscal-public-api/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      LIBREFACT_DATABASE_URL: postgresql://${POSTGRES_USER:-librefact}:${POSTGRES_PASSWORD:-librefact}@db:5432/${POSTGRES_DB:-librefact}
+      LIBREFACT_R2_PUBLIC_BASE_URL: ${LIBREFACT_R2_PUBLIC_BASE_URL:-}
+      LIBREFACT_RECAPTCHA_SITE_KEY: ${LIBREFACT_RECAPTCHA_SITE_KEY:-}
+      LIBREFACT_RECAPTCHA_SECRET_KEY: ${LIBREFACT_RECAPTCHA_SECRET_KEY:-}
+      LIBREFACT_RECAPTCHA_MIN_SCORE: ${LIBREFACT_RECAPTCHA_MIN_SCORE:-0.5}
+      LIBREFACT_FISCAL_PUBLIC_BIND: 0.0.0.0:9119
+    networks:
+      - default
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9119/ready || exit 1"]
+      interval: 15s
+      timeout: 5s
+      start_period: 15s
+      retries: 5
+
 networks:
   default:
     driver: bridge

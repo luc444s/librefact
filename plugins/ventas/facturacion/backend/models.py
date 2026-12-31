@@ -47,6 +47,8 @@ class FiscalEmission(Base):
     document_number: Mapped[int] = mapped_column(Integer, nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="PENDING", index=True)
     environment: Mapped[str | None] = mapped_column(String(16), nullable=True, index=True)
+    issuer_ruc: Mapped[str | None] = mapped_column(String(11), nullable=True)
+    total_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
 
     sunat_code: Mapped[str | None] = mapped_column(String(10), nullable=True)
     sunat_description: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -1,0 +1,28 @@
+[package]
+name = "fiscal-public-api"
+version = "0.1.0"
+edition = "2021"
+description = "API publica de solo lectura para consultar comprobantes fiscales por RUC"
+license = "proprietary"
+
+[lib]
+name = "fiscal_public_api"
+path = "src/lib.rs"
+
+[[bin]]
+name = "fiscal-public-api"
+path = "src/main.rs"
+
+[dependencies]
+async-trait = "0.1"
+axum = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio-rustls", "postgres", "macros"] }
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "time", "sync", "net"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json"] }
+url = "2"
+

@@ -8,6 +8,7 @@ import re
 import tempfile
 import zipfile
 from datetime import UTC, datetime
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from types import SimpleNamespace
 from xml.etree import ElementTree
@@ -36,6 +37,32 @@ _CDR_NOTE_FIELDS = {
     "4097": "RegistrationAddress/CountrySubentity",
     "4098": "RegistrationAddress/District",
 }
+
+
+def _public_lookup_fields(payload: dict) -> tuple[str | None, Decimal | None]:
+    """Extract denormalized public lookup values, tolerating bad payloads."""
+    try:
+        issuer = payload.get("issuer") if isinstance(payload, dict) else None
+        ruc = str(issuer.get("ruc") or "") if isinstance(issuer, dict) else ""
+        issuer_ruc = ruc if re.fullmatch(r"\d{11}", ruc) else None
+    except Exception:  # noqa: BLE001 - lookup fields must never block emission
+        issuer_ruc = None
+    try:
+        totals = payload.get("totals") if isinstance(payload, dict) else None
+        raw_total = totals.get("total") if isinstance(totals, dict) else None
+        if raw_total is None or isinstance(raw_total, bool):
+            total_amount = None
+        else:
+            value = Decimal(str(raw_total))
+            if not value.is_finite() or value < 0:
+                total_amount = None
+            else:
+                total_amount = value.quantize(Decimal("0.01"))
+    except (InvalidOperation, ValueError, TypeError):
+        total_amount = None
+    except Exception:  # noqa: BLE001 - lookup fields must never block emission
+        total_amount = None
+    return issuer_ruc, total_amount
 
 
 def _document_type_code(payload: dict) -> str:
@@ -445,6 +472,7 @@ def emit_order(db: Session, *, tenant_id: str, order_id: str) -> FiscalEmission:
 
     environment = configured_environment(db, tenant_id)
     payload = {**sales_mapper.map_order_to_adapter_payload(db, order=order), "environment": environment}
+    issuer_ruc, total_amount = _public_lookup_fields(payload)
 
     emission = FiscalEmission(
         tenant_id=tenant_id,
@@ -454,6 +482,8 @@ def emit_order(db: Session, *, tenant_id: str, order_id: str) -> FiscalEmission:
         document_number=order.document_number or 0,
         status="SENDING",
         environment=environment,
+        issuer_ruc=issuer_ruc,
+        total_amount=total_amount,
         attempt_count=1,
         last_attempt_at=datetime.now(UTC),
         request_payload=json.dumps(payload),

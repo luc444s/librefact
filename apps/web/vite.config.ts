@@ -27,6 +27,9 @@ const hmrHost = process.env.VITE_HMR_HOST ?? resolveLanHost();
 // otro puerto/host con VITE_API_PROXY_TARGET.
 const apiProxyTarget =
   process.env.VITE_API_PROXY_TARGET ?? "http://127.0.0.1:8010";
+// API pública de consulta fiscal (servicio Rust). Debe ir antes del proxy /api.
+const fiscalPublicApiTarget =
+  process.env.VITE_FISCAL_PUBLIC_API_TARGET ?? "http://127.0.0.1:9119";
 // HMR detras de un proxy HTTPS (p. ej. tailscale serve): wss + puerto externo.
 const hmrProtocol = process.env.VITE_HMR_PROTOCOL;
 const hmrClientPort = process.env.VITE_HMR_CLIENT_PORT
@@ -95,6 +98,10 @@ export default defineConfig({
       allow: [searchForWorkspaceRoot(process.cwd())],
     },
     proxy: {
+      "/api/v1/public/fiscal": {
+        target: fiscalPublicApiTarget,
+        changeOrigin: true,
+      },
       "/api": {
         target: apiProxyTarget,
         changeOrigin: true,
@@ -106,6 +113,10 @@ export default defineConfig({
     host: true,
     strictPort: true,
     proxy: {
+      "/api/v1/public/fiscal": {
+        target: fiscalPublicApiTarget,
+        changeOrigin: true,
+      },
       "/api": {
         target: apiProxyTarget,
         changeOrigin: true,

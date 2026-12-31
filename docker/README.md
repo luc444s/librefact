@@ -367,3 +367,59 @@ docker compose down -v       # borra también los volúmenes
 El worker puede escalar de forma independiente (`docker compose up -d --scale
 sunat-worker=2`) porque sincroniza leases en PostgreSQL. El adaptador conviene
 mantenerlo en una sola réplica salvo que compartas su volumen de tokens.
+
+## Consulta pública de comprobantes (`fiscal-public-api`)
+
+Servicio Rust de solo lectura (`services/fiscal-public-api`) que sirve
+`GET /api/v1/public/fiscal/search` para la página pública `/{ruc}`. No escribe
+en PostgreSQL ni expone datos internos (tenant, rutas, claves R2).
+
+### Variables
+
+- `LIBREFACT_DATABASE_URL` (o fallback `DATABASE_URL`): obligatoria.
+- `LIBREFACT_R2_PUBLIC_BASE_URL`: obligatoria, HTTPS, sin `/` final; los
+  enlaces se construyen como `{base}/d/{public_token}`.
+- `LIBREFACT_RECAPTCHA_SITE_KEY` y `LIBREFACT_RECAPTCHA_SECRET_KEY`:
+  obligatorias. La página pública carga reCAPTCHA v3 con la site key y envía el
+  token en `X-Recaptcha-Token`; el servicio Rust lo valida contra Google
+  exigiendo `action=fiscal_lookup` y puntaje mínimo.
+- `LIBREFACT_RECAPTCHA_MIN_SCORE`: opcional, por defecto `0.5` (rango `0.0` a
+  `1.0`).
+- `LIBREFACT_FISCAL_PUBLIC_BIND`: bind interno, por defecto `127.0.0.1:9119`
+  (Compose lo fija en `0.0.0.0:9119`). El servicio falla cerrado si falta una
+  variable obligatoria y los logs nunca imprimen credenciales.
+
+### Operación
+
+1. Aplica la migración `0022` (columnas desnormalizadas e índices de consulta
+   pública); el arranque de `app` la aplica automáticamente.
+2. Configura `LIBREFACT_R2_PUBLIC_BASE_URL` en `.env` y levanta el servicio:
+
+   ```bash
+   docker compose up -d --build fiscal-public-api app
+   ```
+
+3. Verifica readiness y logs (JSON, sin credenciales):
+
+   ```bash
+   docker compose ps fiscal-public-api
+   docker compose logs --tail=100 fiscal-public-api
+   docker compose exec fiscal-public-api curl -fsS http://127.0.0.1:9119/ready
+   ```
+
+4. nginx de `app` resuelve `fiscal-public-api` por DNS dinámico de Docker en
+   `location ^~ /api/v1/public/fiscal/` con timeouts acotados (5s conexión,
+   15s lectura/escritura) sin alterar las rutas `/api/` existentes. El servicio
+   está solo en la red `default`, sin `egress` ni puertos publicados, y la app
+   no bloquea su arranque si falla.
+
+### Rollback
+
+1. Retirar `location ^~ /api/v1/public/fiscal/` de `docker/app/nginx.conf` y
+   el servicio `fiscal-public-api` de `docker-compose.yml` detiene la
+   exposición pública sin afectar la emisión SUNAT.
+2. Ejecutar el downgrade de la migración `0022` elimina los índices y las
+   columnas `issuer_ruc`/`total_amount`; no borra emisiones, notas ni
+   artefactos archivados en R2.
+3. Revertir el commit retira la ruta `/{ruc}`, el componente público y el
+   servicio; los objetos R2 existentes se conservan.
