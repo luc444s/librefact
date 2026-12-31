@@ -107,6 +107,8 @@ services:
     build:
       context: .
       dockerfile: docker/sunat-worker/Dockerfile
+      args:
+        RUST_BINARIES_TAG: ${RUST_BINARIES_TAG:-build-20261231}
     restart: unless-stopped
     env_file:
       - path: .env
@@ -132,6 +134,8 @@ services:
     build:
       context: .
       dockerfile: docker/r2-archiver/Dockerfile
+      args:
+        RUST_BINARIES_TAG: ${RUST_BINARIES_TAG:-build-20261231}
     restart: unless-stopped
     env_file:
       - path: .env
@@ -169,6 +173,8 @@ services:
     build:
       context: .
       dockerfile: docker/fiscal-public-api/Dockerfile
+      args:
+        RUST_BINARIES_TAG: ${RUST_BINARIES_TAG:-build-20261231}
     restart: unless-stopped
     env_file:
       - path: .env

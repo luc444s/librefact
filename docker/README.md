@@ -90,16 +90,35 @@ leerlos), configura `DOCKER_UID`/`DOCKER_GID` en `.env` con el UID/GID de tu
 usuario (`id -u` / `id -g`). El entrypoint de `greenter-adapter` ajusta el
 owner de `./secrets/gre` y `./secrets/sunat` al arrancar y periódicamente.
 
+## Binarios Rust precompilados
+
+`sunat-worker`, `r2-archiver` y `fiscal-public-api` ya no compilan Rust dentro
+de Docker en producción. Sus Dockerfiles descargan el binario release
+`x86_64-unknown-linux-gnu` y `SHA256SUMS` de una GitHub Release y verifican el
+hash antes de instalarlo. La etiqueta se controla con `RUST_BINARIES_TAG`
+(default `build-20261231`; cámbiala en `.env` al desplegar una release nueva).
+
+Comportamiento:
+
+1. Crea y empuja un tag (`git tag v2026.12.31 && git push origin v2026.12.31`).
+2. El workflow `.github/workflows/rust-binaries.yml` compila los tres crates en
+   Debian bookworm, genera `SHA256SUMS` y publica la GitHub Release con los tres
+   binarios.
+3. En el servidor configura `RUST_BINARIES_TAG=<tag>` y recrea los servicios:
+   `docker compose up -d --build --force-recreate sunat-worker r2-archiver fiscal-public-api`.
+4. Si un binario o su checksum no existe en la release, el build falla cerrado.
+
+El servidor necesita salida HTTPS para descargar los assets de GitHub durante el
+build de esas imágenes (no durante el runtime). Los assets de la release son
+públicos por ser un repo público; el build no requiere token de GitHub.
+
 ## Caché de compilación (builds rápidos)
 
-Los Dockerfiles usan BuildKit y `--mount=type=cache` para reutilizar descargas y
-compilaciones entre deploys:
+Los Dockerfiles restantes usan BuildKit y `--mount=type=cache` para reutilizar
+descargas y compilaciones entre deploys:
 
 - `app`: Playwright/Firefox y las dependencias de `automation/requirements.txt`
   se instalan en una capa que no depende del código; los wheels usan caché pip.
-- `r2-archiver` y `sunat-worker`: el registry y `target/` de Cargo viven en
-  cache mounts persistentes, así que al cambiar solo el código Rust se
-  recompila el crate propio y no sus dependencias.
 - `greenter-adapter`: Composer usa caché persistente.
 - Frontend: `npm` usa caché persistente.
 
@@ -111,7 +130,7 @@ Para aprovecharla en el servidor:
    `docker builder prune -af` antes de desplegar. Si necesitas liberar disco,
    limpia solo imágenes colgantes: `docker image prune -f`.
 3. Construye solo los servicios afectados (por ejemplo
-   `docker compose build app r2-archiver`) y luego recrea el stack con
+   `docker compose build app greenter-adapter`) y luego recrea el stack con
    `docker compose up -d`. No uses `--no-cache` en deploys normales.
 4. Si compilas desde otra máquina/CI y quieres compartir la caché con el
    servidor, usa `docker buildx` con `--cache-from type=registry` y

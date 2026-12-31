@@ -1,31 +1,22 @@
 # syntax=docker/dockerfile:1
 
-FROM rust:1.100-slim-bookworm AS build
-
-WORKDIR /src
-
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends build-essential pkg-config \
-    && rm -rf /var/lib/apt/lists/*
-
-COPY services/sunat-worker/Cargo.toml services/sunat-worker/Cargo.lock ./
-COPY services/sunat-worker/src ./src
-
-# El target y el registry en cache mounts persisten entre builds aunque cambie
-# el código: solo se recompila el crate propio, no las dependencias.
-RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
-    --mount=type=cache,id=sunat-worker-target,target=/src/target,sharing=locked \
-    cargo build --release --locked \
-    && cp target/release/sunat-worker /usr/local/bin/sunat-worker
-
-
 FROM debian:bookworm-slim
+
+ARG RUST_BINARIES_TAG=build-20261231
+ARG BINARY_ASSET=sunat-worker-x86_64-unknown-linux-gnu
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates libgcc-s1 curl \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && cd /tmp \
+    && curl -fsSL --retry 3 -o "$BINARY_ASSET" \
+        "https://github.com/luc444s/librefact/releases/download/${RUST_BINARIES_TAG}/${BINARY_ASSET}" \
+    && curl -fsSL --retry 3 -o SHA256SUMS \
+        "https://github.com/luc444s/librefact/releases/download/${RUST_BINARIES_TAG}/SHA256SUMS" \
+    && grep "  ${BINARY_ASSET}$" SHA256SUMS | sha256sum -c - \
+    && install -m 0755 "$BINARY_ASSET" /usr/local/bin/sunat-worker \
+    && rm -f "$BINARY_ASSET" SHA256SUMS
 
-COPY --from=build /usr/local/bin/sunat-worker /usr/local/bin/sunat-worker
 COPY docker/sunat-worker/entrypoint.sh /usr/local/bin/sunat-worker-entrypoint.sh
 
 RUN chmod +x /usr/local/bin/sunat-worker-entrypoint.sh

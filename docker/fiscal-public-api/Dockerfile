@@ -1,29 +1,21 @@
 # syntax=docker/dockerfile:1
 
-FROM rust:1.100-slim-bookworm AS build
-
-WORKDIR /src
-
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends build-essential pkg-config \
-    && rm -rf /var/lib/apt/lists/*
-
-COPY services/fiscal-public-api/Cargo.toml services/fiscal-public-api/Cargo.lock ./
-COPY services/fiscal-public-api/src ./src
-
-RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
-    --mount=type=cache,id=fiscal-public-api-target,target=/src/target,sharing=locked \
-    cargo build --release --locked \
-    && cp target/release/fiscal-public-api /usr/local/bin/fiscal-public-api
-
-
 FROM debian:bookworm-slim
+
+ARG RUST_BINARIES_TAG=build-20261231
+ARG BINARY_ASSET=fiscal-public-api-x86_64-unknown-linux-gnu
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl \
-    && rm -rf /var/lib/apt/lists/*
-
-COPY --from=build /usr/local/bin/fiscal-public-api /usr/local/bin/fiscal-public-api
+    && rm -rf /var/lib/apt/lists/* \
+    && cd /tmp \
+    && curl -fsSL --retry 3 -o "$BINARY_ASSET" \
+        "https://github.com/luc444s/librefact/releases/download/${RUST_BINARIES_TAG}/${BINARY_ASSET}" \
+    && curl -fsSL --retry 3 -o SHA256SUMS \
+        "https://github.com/luc444s/librefact/releases/download/${RUST_BINARIES_TAG}/SHA256SUMS" \
+    && grep "  ${BINARY_ASSET}$" SHA256SUMS | sha256sum -c - \
+    && install -m 0755 "$BINARY_ASSET" /usr/local/bin/fiscal-public-api \
+    && rm -f "$BINARY_ASSET" SHA256SUMS
 
 WORKDIR /app
 
