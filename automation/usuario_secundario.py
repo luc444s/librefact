@@ -590,12 +590,21 @@ def abrir_modificacion(
     timeout_ms: int = 60_000,
 ) -> Frame:
     """Selecciona el usuario en la lista y abre “Modificar Programas”."""
-    fila = lista.locator("tr", has=lista.get_by_role("link", name=usuario, exact=True))
-    if fila.count() == 0:
+    enlace = lista.get_by_role("link", name=usuario, exact=True)
+    if enlace.count() == 0:
         raise UsuarioSecundarioError(
             f"El usuario {usuario} no aparece en Administración de usuarios secundarios"
         )
-    fila.first.locator("input[name='userSecundario']").check()
+    # Subir solo al <tr> más cercano: hay tablas anidadas y un <tr> externo
+    # contendría los radios de varios usuarios.
+    fila = enlace.first.locator("xpath=ancestor::tr[1]")
+    radio = fila.locator("input[name='userSecundario']")
+    if radio.count() != 1:
+        raise UsuarioSecundarioError(
+            f"No se pudo identificar la fila del usuario {usuario} "
+            f"({radio.count()} selectores encontrados)"
+        )
+    radio.check()
     lista.locator("input[value='Modificar Programas']").click()
     return _wait_for_frame(
         page,
