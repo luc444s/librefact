@@ -62,8 +62,9 @@ def sync_tenant_pdfs(db: Session, *, tenant_id: str, root: Path | None = None) -
             continue
 
         had_valid_pdf = _valid_pdf(emission, project_root)
+        previous_hash = emission.pdf_hash
         try:
-            emission_service._ensure_emission_pdf(emission, payload)
+            emission_service._ensure_emission_pdf(emission, payload, force=True)
         except Exception as exc:  # noqa: BLE001 - one bad payload must not stop batch
             artifact_archive._log(
                 "r2_pdf_sync_generation_failed",
@@ -77,7 +78,7 @@ def sync_tenant_pdfs(db: Session, *, tenant_id: str, root: Path | None = None) -
         if not _valid_pdf(emission, project_root):
             summary["skipped"] += 1
             continue
-        if not had_valid_pdf:
+        if not had_valid_pdf or previous_hash != emission.pdf_hash:
             summary["generated"] += 1
 
         context = artifact_archive._entity_context(emission)

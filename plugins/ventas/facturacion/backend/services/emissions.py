@@ -58,104 +58,67 @@ def _pdf_storage_path(payload: dict) -> Path:
     return Path("storage") / "sunat" / "pdf" / ruc / doc_type / f"{series}-{number}" / filename
 
 
-def _pdf_escape(value: object) -> str:
-    text = str(value if value is not None else "").replace("\r", " ").replace("\n", " ")
-    return text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+def _emission_pdf_preview(emission: FiscalEmission, payload: dict):
+    from sqlalchemy.orm import object_session
 
+    from plugins.ventas.facturacion.backend.services import document_preview
 
-def _render_minimal_pdf(lines: list[str]) -> bytes:
-    commands: list[str] = ["BT /F1 10 Tf"]
-    y = 800
-    for line in lines[:45]:
-        commands.append(f"1 0 0 1 40 {y} Tm ({_pdf_escape(line)}) Tj")
-        y -= 16
-    commands.append("ET")
-    stream = "\n".join(commands).encode("latin-1", "replace")
-    objects = [
-        b"1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj",
-        b"2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj",
-        b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</Font<</F1 4 0 R>>>>/Contents 5 0 R>>endobj",
-        b"4 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj",
-        b"5 0 obj<</Length " + str(len(stream)).encode() + b">>stream\n" + stream + b"\nendstream endobj",
-    ]
-    pdf = bytearray(b"%PDF-1.4\n")
-    offsets = [0]
-    for obj in objects:
-        offsets.append(len(pdf))
-        pdf.extend(obj + b"\n")
-    xref = len(pdf)
-    pdf.extend(f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode())
-    for offset in offsets[1:]:
-        pdf.extend(f"{offset:010d} 00000 n \n".encode())
-    pdf.extend(
-        f"trailer<</Size {len(objects) + 1}/Root 1 0 R>>\nstartxref\n{xref}\n%%EOF\n".encode()
-    )
-    return bytes(pdf)
-
-
-def _emission_pdf_lines(payload: dict) -> list[str]:
     try:
-        from plugins.ventas.facturacion.backend.schemas.preview import FiscalDocumentPreviewRead
-        from plugins.ventas.facturacion.backend.services import document_preview
-
-        preview = document_preview.build_emission_preview(
-            SimpleNamespace(
-                document_series=(payload.get("document") or {}).get("serie"),
-                document_number=(payload.get("document") or {}).get("number"),
-                document_type="FACTURA",
-                status="ACCEPTED",
-                environment=payload.get("environment"),
-                created_at=None,
-            ),
-            payload,
-        )
-    except Exception:  # noqa: BLE001 - snapshot may be partial in legacy unit tests
-        preview = None
-    if isinstance(preview, FiscalDocumentPreviewRead):
-        lines = [
-            f"COMPROBANTE {preview.document.document_type} {preview.document.formatted_number}",
-            f"RUC: {preview.issuer.ruc or ''}",
-            f"RAZON SOCIAL: {preview.issuer.legal_name or ''}",
-            f"CLIENTE: {preview.customer.legal_name or ''} {preview.customer.document_number or ''}".strip(),
-            f"FECHA: {preview.document.issue_date or ''}",
-            f"MONEDA: {preview.document.currency}",
-            "",
-        ]
-        for item in preview.items:
-            lines.append(
-                f"{item.line}. {item.description} | {item.quantity} x {item.unit_value} = {item.total}"
+        db = object_session(emission)
+    except Exception:  # noqa: BLE001 - unmapped unit doubles are not ORM instances
+        db = None
+    if db is not None and getattr(emission, "id", None) and getattr(emission, "tenant_id", None):
+        try:
+            return document_preview.emission_preview(
+                db,
+                tenant_id=emission.tenant_id,
+                emission_id=emission.id,
             )
-        lines.extend(
-            [
-                "",
-                f"GRAVADA: {preview.totals.taxable}",
-                f"IGV: {preview.totals.igv}",
-                f"TOTAL: {preview.totals.total}",
-            ]
-        )
-        return lines
+        except Exception as exc:  # noqa: BLE001 - fall back to immutable snapshot preview
+            artifact_archive._log(
+                "r2_emission_pdf_preview_fallback",
+                emission_id=getattr(emission, "id", None),
+                error_type=type(exc).__name__,
+            )
     document = payload.get("document") if isinstance(payload.get("document"), dict) else {}
-    issuer = payload.get("issuer") if isinstance(payload.get("issuer"), dict) else {}
-    totals = payload.get("totals") if isinstance(payload.get("totals"), dict) else {}
-    return [
-        f"COMPROBANTE {document.get('serie', '')}-{document.get('number', '')}",
-        f"RUC: {issuer.get('ruc', '')}",
-        f"RAZON SOCIAL: {issuer.get('legal_name', '')}",
-        f"TOTAL: {totals.get('total', '')}",
-    ]
+    document_type = getattr(emission, "document_type", None)
+    if not document_type:
+        document_type = "BOLETA" if str(document.get("type") or "").lower() == "boleta" else "FACTURA"
+    return document_preview.build_emission_preview(
+        SimpleNamespace(
+            document_series=document.get("serie") or getattr(emission, "document_series", None),
+            document_number=document.get("number") or getattr(emission, "document_number", None),
+            document_type=document_type,
+            status=getattr(emission, "status", None) or "ACCEPTED",
+            environment=getattr(emission, "environment", None) or payload.get("environment"),
+            created_at=getattr(emission, "created_at", None),
+            sunat_code=getattr(emission, "sunat_code", None),
+            sunat_description=getattr(emission, "sunat_description", None),
+            cdr_response_code=getattr(emission, "cdr_response_code", None),
+            cdr_description=getattr(emission, "cdr_description", None),
+        ),
+        payload,
+    )
 
 
-def _ensure_emission_pdf(emission: FiscalEmission, payload: dict) -> None:
-    ruc, doc_type, series, number = _expected_xml_identity(payload)
+def _ensure_emission_pdf(
+    emission: FiscalEmission, payload: dict, *, force: bool = False
+) -> None:
+    ruc, _doc_type, series, number = _expected_xml_identity(payload)
     if not ruc or not series or not number:
         return
     existing_path = getattr(emission, "pdf_path", None)
-    if existing_path:
+    if existing_path and not force:
         candidate = (_PROJECT_ROOT / existing_path).resolve()
         storage_root = (_PROJECT_ROOT / "storage" / "sunat" / "pdf").resolve()
         if storage_root in candidate.parents and candidate.is_file():
             return
-    pdf = _render_minimal_pdf(_emission_pdf_lines(payload))
+    from plugins.ventas.facturacion.backend.services.fiscal_pdf import (
+        render_fiscal_document_pdf,
+    )
+
+    preview = _emission_pdf_preview(emission, payload)
+    pdf = render_fiscal_document_pdf(preview)
     relative = _pdf_storage_path(payload)
     absolute = _PROJECT_ROOT / relative
     absolute.parent.mkdir(parents=True, exist_ok=True)
@@ -503,7 +466,7 @@ def emit_order(db: Session, *, tenant_id: str, order_id: str) -> FiscalEmission:
 
     try:
         result = _prepare_persist_send(db, emission, payload)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         emission.status = (
             "ERROR" if isinstance(exc, adapter_client.PreTransportEmissionError) else "UNKNOWN"
         )
@@ -563,7 +526,7 @@ def retry_emission(db: Session, *, tenant_id: str, emission_id: str) -> FiscalEm
             result = adapter_client.emit_document(payload)
         else:
             result = _prepare_persist_send(db, emission, payload)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         emission.status = (
             "ERROR" if isinstance(exc, adapter_client.PreTransportEmissionError) else "UNKNOWN"
         )
