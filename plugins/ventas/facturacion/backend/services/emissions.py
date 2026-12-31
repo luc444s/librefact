@@ -111,6 +111,13 @@ def _emission_pdf_preview(emission: FiscalEmission, payload: dict):
     document_type = getattr(emission, "document_type", None)
     if not document_type:
         document_type = "BOLETA" if str(document.get("type") or "").lower() == "boleta" else "FACTURA"
+    from plugins.ventas.facturacion.backend.services.fiscal_qr import (
+        digest_value_from_xml_path,
+    )
+
+    digest_value = digest_value_from_xml_path(
+        getattr(emission, "xml_path", None), root=_PROJECT_ROOT
+    )
     return document_preview.build_emission_preview(
         SimpleNamespace(
             document_series=document.get("serie") or getattr(emission, "document_series", None),
@@ -125,6 +132,7 @@ def _emission_pdf_preview(emission: FiscalEmission, payload: dict):
             cdr_description=getattr(emission, "cdr_description", None),
         ),
         payload,
+        digest_value=digest_value,
     )
 
 

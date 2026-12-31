@@ -22,7 +22,11 @@ from plugins.ventas.facturacion.backend.models import (
     FiscalEmissionItem,
     FiscalSequence,
 )
-from plugins.ventas.facturacion.backend.services import adapter_client, artifact_archive, emission_items
+from plugins.ventas.facturacion.backend.services import (
+    adapter_client,
+    artifact_archive,
+    emission_items,
+)
 
 from . import calculation
 from .catalog import CATALOG_VERSION, MECHANISM_PAYMENT_TERMS, reason_rule
@@ -90,29 +94,55 @@ def _persist_artifact(note: FiscalCreditNote, kind: str, encoded: str) -> None:
     setattr(note, f"{kind}_hash", hashlib.sha256(raw).hexdigest())
 
 
+def _render_note_pdf(note: FiscalCreditNote) -> bytes | None:
+    try:
+        from plugins.ventas.facturacion.backend.services import document_preview
+        from plugins.ventas.facturacion.backend.services.fiscal_pdf import (
+            render_fiscal_document_pdf,
+        )
+        from plugins.ventas.facturacion.backend.services.fiscal_qr import (
+            digest_value_from_xml_path,
+        )
+
+        snapshot = json.loads(note.snapshot_json) if note.snapshot_json else {}
+        digest_value = digest_value_from_xml_path(
+            getattr(note, "xml_path", None), root=ROOT
+        )
+        preview = document_preview.build_credit_note_preview(
+            note, snapshot, digest_value=digest_value
+        )
+        return render_fiscal_document_pdf(preview)
+    except Exception:  # noqa: BLE001 - fall back to minimal printable representation
+        return None
+
+
 def _ensure_pdf(note: FiscalCreditNote) -> None:
     """Create the printable note representation when it does not exist."""
     if note.pdf_path:
         return
-    text = f"NOTA DE CREDITO  {note.series}-{note.number}  TOTAL {note.total} {note.currency}"
-    stream = f"BT /F1 12 Tf 50 760 Td ({text}) Tj ET".encode("latin-1", "replace")
-    objects = [
-        b"1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj",
-        b"2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj",
-        b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</Font<</F1 4 0 R>>>>/Contents 5 0 R>>endobj",
-        b"4 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj",
-        b"5 0 obj<</Length " + str(len(stream)).encode() + b">>stream\n" + stream + b"\nendstream endobj",
-    ]
-    pdf = bytearray(b"%PDF-1.4\n")
-    offsets = [0]
-    for obj in objects:
-        offsets.append(len(pdf))
-        pdf.extend(obj + b"\n")
-    xref = len(pdf)
-    pdf.extend(f"xref\n0 {len(objects)+1}\n0000000000 65535 f \n".encode())
-    for offset in offsets[1:]:
-        pdf.extend(f"{offset:010d} 00000 n \n".encode())
-    pdf.extend(f"trailer<</Size {len(objects)+1}/Root 1 0 R>>\nstartxref\n{xref}\n%%EOF\n".encode())
+    rendered = _render_note_pdf(note)
+    if rendered is not None:
+        pdf = rendered
+    else:
+        text = f"NOTA DE CREDITO  {note.series}-{note.number}  TOTAL {note.total} {note.currency}"
+        stream = f"BT /F1 12 Tf 50 760 Td ({text}) Tj ET".encode("latin-1", "replace")
+        objects = [
+            b"1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj",
+            b"2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj",
+            b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</Font<</F1 4 0 R>>>>/Contents 5 0 R>>endobj",
+            b"4 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj",
+            b"5 0 obj<</Length " + str(len(stream)).encode() + b">>stream\n" + stream + b"\nendstream endobj",
+        ]
+        pdf = bytearray(b"%PDF-1.4\n")
+        offsets = [0]
+        for obj in objects:
+            offsets.append(len(pdf))
+            pdf.extend(obj + b"\n")
+        xref = len(pdf)
+        pdf.extend(f"xref\n0 {len(objects)+1}\n0000000000 65535 f \n".encode())
+        for offset in offsets[1:]:
+            pdf.extend(f"{offset:010d} 00000 n \n".encode())
+        pdf.extend(f"trailer<</Size {len(objects)+1}/Root 1 0 R>>\nstartxref\n{xref}\n%%EOF\n".encode())
     relative = _artifact_folder(note) / f"{note.issuer_ruc}-07-{note.series}-{note.number}.pdf"
     absolute = ROOT / relative
     absolute.parent.mkdir(parents=True, exist_ok=True)
@@ -273,11 +303,11 @@ def _line_states(db: Session, emission: FiscalEmission) -> list[calculation.Line
     quantities: dict[str, Decimal] = {}
     for item_row, _status in reserved:
         key = item_row.emission_item_id
-        amounts[key] = amounts.get(key, Decimal("0")) + Decimal(item_row.total or 0)
-        taxables[key] = taxables.get(key, Decimal("0")) + Decimal(item_row.subtotal or 0)
-        igvs[key] = igvs.get(key, Decimal("0")) + Decimal(item_row.igv or 0)
+        amounts[key] = amounts.get(key, Decimal(0)) + Decimal(item_row.total or 0)
+        taxables[key] = taxables.get(key, Decimal(0)) + Decimal(item_row.subtotal or 0)
+        igvs[key] = igvs.get(key, Decimal(0)) + Decimal(item_row.igv or 0)
         if item_row.adjustment_kind in ("FULL_REVERSAL", "FULL_RETURN", "PARTIAL_RETURN"):
-            quantities[key] = quantities.get(key, Decimal("0")) + Decimal(item_row.quantity or 0)
+            quantities[key] = quantities.get(key, Decimal(0)) + Decimal(item_row.quantity or 0)
 
     states = []
     for item in items:
@@ -297,10 +327,10 @@ def _line_states(db: Session, emission: FiscalEmission) -> list[calculation.Line
         states.append(
             calculation.LineState(
                 item=original,
-                reserved_amount=amounts.get(item.id, Decimal("0")),
-                reserved_taxable=taxables.get(item.id, Decimal("0")),
-                reserved_igv=igvs.get(item.id, Decimal("0")),
-                reserved_quantity=quantities.get(item.id, Decimal("0")),
+                reserved_amount=amounts.get(item.id, Decimal(0)),
+                reserved_taxable=taxables.get(item.id, Decimal(0)),
+                reserved_igv=igvs.get(item.id, Decimal(0)),
+                reserved_quantity=quantities.get(item.id, Decimal(0)),
             )
         )
     return states
@@ -309,7 +339,7 @@ def _line_states(db: Session, emission: FiscalEmission) -> list[calculation.Line
 def _adapter_items(adjustment: calculation.Adjustment) -> list[dict]:
     items: list[dict] = []
     for effect in adjustment.line_effects:
-        quantity = effect.quantity if effect.quantity > 0 else Decimal("1")
+        quantity = effect.quantity if effect.quantity > 0 else Decimal(1)
         unit_value = effect.unit_value
         if effect.quantity <= 0 and effect.taxable > 0:
             unit_value = effect.taxable
@@ -518,7 +548,7 @@ def create(db: Session, *, tenant_id: str, idempotency_key: str, request: dict) 
 
     try:
         _apply_result(note, adapter_client.emit_document(payload))
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - transport outcomes are classified as UNKNOWN
         note.transport_status, note.tax_status = "UNKNOWN", "UNKNOWN"
         note.response_json = _canonical({"error": str(exc)})
         note.attempt_count += 1
@@ -579,9 +609,9 @@ def balance(db: Session, *, tenant_id: str, affected_emission_id: str) -> dict:
         "annulled": float(annulled),
         "annulled_taxable": float(annulled_taxable),
         "annulled_igv": float(annulled_igv),
-        "remaining": float(max(total - annulled, Decimal("0"))),
-        "remaining_taxable": float(max(taxable - annulled_taxable, Decimal("0"))),
-        "remaining_igv": float(max(igv - annulled_igv, Decimal("0"))),
+        "remaining": float(max(total - annulled, Decimal(0))),
+        "remaining_taxable": float(max(taxable - annulled_taxable, Decimal(0))),
+        "remaining_igv": float(max(igv - annulled_igv, Decimal(0))),
         "has_credit_terms": calculation.has_credit_terms(snapshot),
         "credit_terms": calculation.credit_terms(snapshot),
         "lines": [

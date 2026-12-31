@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -16,7 +16,7 @@ from plugins.ventas.facturacion.backend.services.document_preview import (
 
 
 def certificate(**overrides):
-    values = dict(
+    values = dict(  # noqa: C408
         ruc="10180103126",
         subject="O=ARMAS QUEZADA TITO MILTON,CN=TITO,L=PE",
         issuer="SUNAT",
@@ -32,7 +32,7 @@ def certificate(**overrides):
 
 
 def emission(**overrides):
-    values = dict(
+    values = dict(  # noqa: C408
         document_type="FACTURA",
         document_series="F001",
         document_number=20,
@@ -156,7 +156,7 @@ def test_certificate_is_optional():
 
 
 def note(**overrides):
-    values = dict(
+    values = dict(  # noqa: C408
         series="FC01",
         number=3,
         environment="BETA",

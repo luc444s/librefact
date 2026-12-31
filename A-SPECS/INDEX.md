@@ -69,6 +69,8 @@ de 0059, 0061 y 0062 esté preparado. Por eso el orden de trabajo es
 | 0091 | Preflight de despliegue del onboarding fiscal y documentación operativa | ✅ | `93a24c8`; `scripts/onboarding-deploy-check.py`, tests y documentación Docker | Desplegar y validar onboarding real |
 | 0092 | Archivar comprobantes fiscales en Cloudflare R2 con servicio Rust por slug de tenant | 📝 | A.SPEC en `A-SPECS/0092-archivar-comprobantes-cloudflare-r2-rust.md` | Implementar |
 | 0093 | Probar conexión R2 y sincronizar comprobantes legacy desde Configuración | 📝 | A.SPEC en `A-SPECS/0093-configuracion-r2-conexion-y-backfill.md` | Implementar |
+| 0094 | Consulta pública de comprobantes por RUC con visor PDF, descargas y reCAPTCHA v3 | ✅ | `60cca70`; servicio Rust `fiscal-public-api`, página pública y tests | Desplegar |
+| 0095 | Limpiar representación impresa del comprobante e incorporar QR SUNAT obligatorio | 📝 | A.SPEC en `A-SPECS/0095-representacion-impresa-qr-sunat.md` | Implementar |
 
 > **Estado del worktree:** 0065 está implementada y verificada localmente en el
 > worktree, pendiente de revisión y commit. Los siguientes cortes deben partir

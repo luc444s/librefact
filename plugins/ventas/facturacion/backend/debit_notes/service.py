@@ -45,9 +45,29 @@ def canonical(value): return json.dumps(value,sort_keys=True,separators=(",",":"
 def _save(note,kind,encoded):
     raw=base64.b64decode(encoded,validate=True); suffix=ARTIFACTS[kind][1]; rel=Path("storage/sunat/debit-notes")/note.environment/note.issuer_ruc/f"{note.series}-{note.number}"/f"{note.issuer_ruc}-08-{note.series}-{note.number}.{suffix}"
     target=ROOT/rel; target.parent.mkdir(parents=True,exist_ok=True); target.write_bytes(raw); setattr(note,f"{kind}_path",str(rel)); setattr(note,f"{kind}_hash",hashlib.sha256(raw).hexdigest())
+def _render_note_pdf(note):
+    try:
+        from plugins.ventas.facturacion.backend.services import document_preview
+        from plugins.ventas.facturacion.backend.services.fiscal_pdf import (
+            render_fiscal_document_pdf,
+        )
+        from plugins.ventas.facturacion.backend.services.fiscal_qr import (
+            digest_value_from_xml_path,
+        )
+        snapshot=json.loads(note.snapshot_json) if note.snapshot_json else {}
+        digest_value=digest_value_from_xml_path(getattr(note,"xml_path",None),root=ROOT)
+        preview=document_preview.build_debit_note_preview(note,snapshot,digest_value=digest_value)
+        return render_fiscal_document_pdf(preview)
+    except Exception:  # noqa: BLE001 - fall back to minimal printable representation
+        return None
 def _pdf(note):
     if note.pdf_path:return
-    raw=(f"%PDF-1.4\n% NOTA DE DEBITO {note.series}-{note.number} TOTAL {note.total}\n%%EOF").encode(); _save(note,"pdf",base64.b64encode(raw).decode())
+    rendered=_render_note_pdf(note)
+    if rendered is not None:
+        raw=rendered
+    else:
+        raw=(f"%PDF-1.4\n% NOTA DE DEBITO {note.series}-{note.number} TOTAL {note.total}\n%%EOF").encode()
+    _save(note,"pdf",base64.b64encode(raw).decode())
 def _apply(note,result):
     result=dict(result or {})
     previous=json.loads(note.response_json) if note.response_json else {}
@@ -118,7 +138,8 @@ def create(db:Session,*,tenant_id,idempotency_key,request):
     db.add(note); db.flush()
     for s,t,i,a in effects: db.add(FiscalDebitNoteItem(tenant_id=tenant_id,debit_note_id=note.id,emission_item_id=s.id,line_number=s.line_number,description=s.description,taxable=t,igv=i,total=a,tax_rate=s.tax_rate,tax_affectation_code=s.tax_affectation_code))
     try:_apply(note,adapter_client.emit_document(payload))
-    except Exception as exc: note.transport_status=note.tax_status="UNKNOWN"; note.response_json=canonical({"error":str(exc)}); note.attempt_count+=1
+    except Exception as exc:  # noqa: BLE001 - transport outcomes are classified as UNKNOWN
+        note.transport_status=note.tax_status="UNKNOWN"; note.response_json=canonical({"error":str(exc)}); note.attempt_count+=1
     if note.tax_status=="UNKNOWN":
         # Same transaction as the uncertain state; reconciliation never emits.
         fiscal_queue.enqueue_note_reconciliation(db,note=note,note_type="debit")

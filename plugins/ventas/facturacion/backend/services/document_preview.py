@@ -21,9 +21,16 @@ from plugins.ventas.facturacion.backend.schemas.preview import (
     FiscalPreviewDocument,
     FiscalPreviewIssuer,
     FiscalPreviewItem,
+    FiscalPreviewQr,
     FiscalPreviewReference,
     FiscalPreviewStatus,
     FiscalPreviewTotals,
+)
+from plugins.ventas.facturacion.backend.services.fiscal_qr import (
+    build_fiscal_qr,
+    build_qr_payload,
+    digest_value_from_xml_path,
+    extract_digest_value,
 )
 
 
@@ -293,10 +300,43 @@ def _status_block(
     )
 
 
+def _qr_block(
+    *,
+    document: FiscalPreviewDocument,
+    issuer: FiscalPreviewIssuer,
+    customer: FiscalPreviewCustomer,
+    totals: FiscalPreviewTotals,
+    digest_value: str | None = None,
+    signed_xml: str | bytes | None = None,
+    xml_signed: str | bytes | None = None,
+    document_type_fallback: Any = None,
+) -> FiscalPreviewQr | None:
+    digest = digest_value or extract_digest_value(signed_xml or xml_signed)
+    if not digest:
+        return None
+    payload = build_qr_payload(
+        issuer_ruc=issuer.ruc,
+        document_type=document.document_type or document_type_fallback,
+        series=document.series,
+        number=document.number,
+        total=totals.total,
+        igv=totals.igv,
+        issue_date=document.issue_date,
+        customer_document_type=customer.document_type,
+        customer_document_number=customer.document_number,
+        digest_value=digest,
+    )
+    return build_fiscal_qr(payload)
+
+
 def build_emission_preview(
     emission: FiscalEmission,
     payload: dict,
     certificate: FiscalPreviewCertificate | None = None,
+    digest_value: str | None = None,
+    *,
+    signed_xml: str | bytes | None = None,
+    xml_signed: str | bytes | None = None,
 ) -> FiscalDocumentPreviewRead:
     """Build the invoice/boleta preview strictly from the immutable payload."""
     document_data = _mapping(payload.get("document"))
@@ -311,13 +351,30 @@ def build_emission_preview(
         currency=document_data.get("currency"),
         environment=getattr(emission, "environment", None),
     )
+    issuer = _issuer_block(payload, certificate)
+    customer = _customer_block(payload)
+    totals = _totals_block(payload, document)
+    qr = _qr_block(
+        document=document,
+        issuer=FiscalPreviewIssuer(
+            ruc=_text(_mapping(payload.get("issuer")).get("ruc")) or issuer.ruc,
+            legal_name=issuer.legal_name,
+            address=issuer.address,
+        ),
+        customer=customer,
+        totals=totals,
+        digest_value=digest_value,
+        signed_xml=signed_xml,
+        xml_signed=xml_signed,
+        document_type_fallback=document_data.get("type"),
+    )
     return FiscalDocumentPreviewRead(
         kind="invoice",
         document=document,
-        issuer=_issuer_block(payload, certificate),
-        customer=_customer_block(payload),
+        issuer=issuer,
+        customer=customer,
         items=_items_block(payload),
-        totals=_totals_block(payload, document),
+        totals=totals,
         reference=_reference_block(payload),
         status=_status_block(
             transport_status=getattr(emission, "status", None),
@@ -329,6 +386,7 @@ def build_emission_preview(
             cdr_description=getattr(emission, "cdr_description", None),
         ),
         certificate=certificate,
+        qr=qr,
     )
 
 
@@ -355,6 +413,9 @@ def _build_note_preview(
     kind: str,
     document_type: str,
     certificate: FiscalPreviewCertificate | None,
+    digest_value: str | None = None,
+    signed_xml: str | bytes | None = None,
+    xml_signed: str | bytes | None = None,
 ) -> FiscalDocumentPreviewRead:
     document_data = _mapping(snapshot.get("document"))
     if not document_data or not snapshot.get("totals"):
@@ -369,16 +430,34 @@ def _build_note_preview(
         currency=document_data.get("currency") or getattr(note, "currency", None),
         environment=getattr(note, "environment", None),
     )
+    issuer = _issuer_block(snapshot, certificate)
+    customer = _customer_block(snapshot)
+    totals = _totals_block(snapshot, document)
+    qr = _qr_block(
+        document=document,
+        issuer=FiscalPreviewIssuer(
+            ruc=_text(_mapping(snapshot.get("issuer")).get("ruc")) or issuer.ruc,
+            legal_name=issuer.legal_name,
+            address=issuer.address,
+        ),
+        customer=customer,
+        totals=totals,
+        digest_value=digest_value,
+        signed_xml=signed_xml,
+        xml_signed=xml_signed,
+        document_type_fallback=document_data.get("type"),
+    )
     return FiscalDocumentPreviewRead(
         kind=kind,  # type: ignore[arg-type]
         document=document,
-        issuer=_issuer_block(snapshot, certificate),
-        customer=_customer_block(snapshot),
+        issuer=issuer,
+        customer=customer,
         items=_items_block(snapshot),
-        totals=_totals_block(snapshot, document),
+        totals=totals,
         reference=_reference_block(snapshot),
         status=_note_status(note),
         certificate=certificate,
+        qr=qr,
     )
 
 
@@ -386,6 +465,10 @@ def build_credit_note_preview(
     note: FiscalCreditNote,
     snapshot: dict,
     certificate: FiscalPreviewCertificate | None = None,
+    digest_value: str | None = None,
+    *,
+    signed_xml: str | bytes | None = None,
+    xml_signed: str | bytes | None = None,
 ) -> FiscalDocumentPreviewRead:
     return _build_note_preview(
         note,
@@ -393,6 +476,9 @@ def build_credit_note_preview(
         kind="credit_note",
         document_type="NOTA_CREDITO",
         certificate=certificate,
+        digest_value=digest_value,
+        signed_xml=signed_xml,
+        xml_signed=xml_signed,
     )
 
 
@@ -400,6 +486,10 @@ def build_debit_note_preview(
     note: FiscalDebitNote,
     snapshot: dict,
     certificate: FiscalPreviewCertificate | None = None,
+    digest_value: str | None = None,
+    *,
+    signed_xml: str | bytes | None = None,
+    xml_signed: str | bytes | None = None,
 ) -> FiscalDocumentPreviewRead:
     return _build_note_preview(
         note,
@@ -407,6 +497,9 @@ def build_debit_note_preview(
         kind="debit_note",
         document_type="NOTA_DEBITO",
         certificate=certificate,
+        digest_value=digest_value,
+        signed_xml=signed_xml,
+        xml_signed=xml_signed,
     )
 
 
@@ -426,7 +519,10 @@ def emission_preview(
     certificate = _certificate_for(
         db, tenant_id=tenant_id, ruc=_text(issuer.get("ruc"))
     )
-    return build_emission_preview(emission, payload, certificate)
+    digest_value = digest_value_from_xml_path(getattr(emission, "xml_path", None))
+    return build_emission_preview(
+        emission, payload, certificate, digest_value=digest_value
+    )
 
 
 def credit_note_preview(
@@ -445,7 +541,10 @@ def credit_note_preview(
     certificate = _certificate_for(
         db, tenant_id=tenant_id, ruc=_text(issuer.get("ruc"))
     )
-    return build_credit_note_preview(note, snapshot, certificate)
+    digest_value = digest_value_from_xml_path(getattr(note, "xml_path", None))
+    return build_credit_note_preview(
+        note, snapshot, certificate, digest_value=digest_value
+    )
 
 
 def debit_note_preview(
@@ -464,7 +563,10 @@ def debit_note_preview(
     certificate = _certificate_for(
         db, tenant_id=tenant_id, ruc=_text(issuer.get("ruc"))
     )
-    return build_debit_note_preview(note, snapshot, certificate)
+    digest_value = digest_value_from_xml_path(getattr(note, "xml_path", None))
+    return build_debit_note_preview(
+        note, snapshot, certificate, digest_value=digest_value
+    )
 
 
 def annulment_status_block(

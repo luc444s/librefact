@@ -6,6 +6,8 @@ the \"Mostrar factura / Descargar PDF\" representation in the web app.
 
 from __future__ import annotations
 
+import base64
+import io
 import math
 from datetime import date, datetime
 from typing import Any
@@ -139,7 +141,6 @@ class _Renderer:
         )
         self.pdf.set_creation_date(created)
         self.pdf.set_title(_clean(f"{_title(preview.kind, preview.document.document_type)} {preview.document.formatted_number}"))
-        self.pdf.set_subject("Representacion impresa del documento fiscal")
         self.pdf.set_creator("LibreFact")
 
     def ensure(self, height: float) -> None:
@@ -207,7 +208,6 @@ class _Renderer:
         self.text(center, box_y + 15, document.formatted_number, align="C", size=13)
         self.text(center, box_y + 22, f"Fecha de emisión: {format_fiscal_date(document.issue_date)}", align="C", size=7.5)
         self.text(center, box_y + 26, f"Moneda: {document.currency}", align="C", size=7.5)
-        self.text(center, box_y + 30, f"Ambiente: {document.environment or '—'}", align="C", size=7.5)
 
         header_y = 18.0
         issuer_width = self.content_width - box_width - 8
@@ -334,32 +334,19 @@ class _Renderer:
             self.text(self.margin, self.y, line, size=8, bold=True)
             self.y += 4.2
 
-        status_rows = [
-            ("Estado de transporte", preview.status.transport_status),
-            ("Estado tributario", preview.status.tax_status),
-            ("Código SUNAT", preview.status.sunat_code),
-            ("Descripción SUNAT", preview.status.sunat_description),
-            ("Código CDR", preview.status.cdr_code),
-            ("Descripción CDR", preview.status.cdr_description),
-            ("Ticket", preview.status.ticket),
-        ]
-        status_rows = [(label, value) for label, value in status_rows if value]
-        if status_rows:
-            self.block_title("Estado SUNAT")
-            for label, value in status_rows:
-                self.write_field(label, value, 8)
-
-        if preview.certificate:
-            cert = preview.certificate
-            self.block_title("Certificado digital")
-            self.write_field("RUC", cert.ruc, 7.5)
-            self.write_field("Razón social", cert.legal_name, 7.5)
-            self.write_field("Subject", cert.subject, 7.5)
-            self.write_field("Issuer", cert.issuer, 7.5)
-            self.write_field("Serie", cert.serial, 7.5)
-            self.write_field("Vigente desde", format_fiscal_date(cert.not_before), 7.5)
-            self.write_field("Vigente hasta", format_fiscal_date(cert.not_after), 7.5)
-            self.write_field("Huella SHA-256", cert.fingerprint_sha256, 7.5)
+        if preview.qr:
+            try:
+                qr_image = base64.b64decode(preview.qr.png_base64, validate=True)
+            except (ValueError, TypeError):
+                qr_image = b""
+            if qr_image:
+                qr_size = 32.0
+                # Reserve title + image + margin so the QR never splits across pages.
+                self.ensure(qr_size + 18)
+                self.block_title("Código QR")
+                top = self.y
+                self.pdf.image(io.BytesIO(qr_image), x=self.margin, y=top, w=qr_size, h=qr_size)
+                self.y = top + qr_size + 4
 
     def render(self) -> bytes:
         self.header()

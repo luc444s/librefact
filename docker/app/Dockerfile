@@ -47,6 +47,7 @@ COPY vendor/systutor-core /app/vendor/systutor-core
 RUN --mount=type=cache,target=/root/.cache/pip \
     pip install -e ./vendor/systutor-core httpx "psycopg[binary]" \
         "fastapi==0.165.0" "opentelemetry-api==1.45.3" "fpdf2>=2.8,<3" \
+        "segno>=1.6,<2" \
         -r ./automation/requirements.txt
 
 # Solo código de automation: nunca .env, state/ ni .venv en la imagen.

@@ -93,6 +93,11 @@ class FiscalPreviewAnnulment(BaseModel):
     transport_status: str | None
 
 
+class FiscalPreviewQr(BaseModel):
+    payload: str
+    png_base64: str
+
+
 class FiscalDocumentPreviewRead(BaseModel):
     kind: Literal["invoice", "credit_note", "debit_note", "annulment"]
     document: FiscalPreviewDocument
@@ -104,3 +109,4 @@ class FiscalDocumentPreviewRead(BaseModel):
     status: FiscalPreviewStatus
     certificate: FiscalPreviewCertificate | None = None
     annulment: FiscalPreviewAnnulment | None = None
+    qr: FiscalPreviewQr | None = None

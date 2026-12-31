@@ -141,6 +141,11 @@ export type FiscalPreviewAnnulment = {
   transport_status: string | null;
 };
 
+export type FiscalPreviewQr = {
+  payload: string;
+  png_base64: string;
+};
+
 export type FiscalDocumentPreview = {
   kind: FiscalPreviewKind;
   document: FiscalPreviewDocument;
@@ -152,6 +157,7 @@ export type FiscalDocumentPreview = {
   status: FiscalPreviewStatus;
   certificate: FiscalPreviewCertificate | null;
   annulment: FiscalPreviewAnnulment | null;
+  qr: FiscalPreviewQr | null;
 };
 
 export type CreditNoteReasonCode = "01" | "02" | "03" | "04" | "05" | "06" | "07" | "09" | "13";

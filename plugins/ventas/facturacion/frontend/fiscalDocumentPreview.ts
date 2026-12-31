@@ -257,55 +257,13 @@ function renderAnnulment(preview: FiscalDocumentPreview): string {
   </section>`;
 }
 
-function renderStatus(preview: FiscalDocumentPreview): string {
-  const status = preview.status;
-  const rows = [
-    ["Estado de transporte", status.transport_status],
-    ["Estado tributario", status.tax_status],
-    ["Código SUNAT", status.sunat_code],
-    ["Descripción SUNAT", status.sunat_description],
-    ["Código CDR", status.cdr_code],
-    ["Descripción CDR", status.cdr_description],
-    ["Ticket", status.ticket],
-  ].filter(([, value]) => value);
-  if (rows.length === 0) return "";
-  return `<section class="block">
-    <h2>Estado SUNAT</h2>
-    <dl class="data-grid">
-      ${rows
-        .map(
-          ([label, value]) =>
-            `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`,
-        )
-        .join("")}
-    </dl>
+function renderQr(preview: FiscalDocumentPreview): string {
+  if (!preview.qr) return "";
+  const source = `data:image/png;base64,${preview.qr.png_base64}`;
+  return `<section class="block code">
+    <h2>Código QR</h2>
+    <img src="${escapeHtml(source)}" alt="Código QR SUNAT" width="160" height="160" data-qr-payload="${escapeHtml(preview.qr.payload)}" />
   </section>`;
-}
-
-function renderCertificate(preview: FiscalDocumentPreview): string {
-  const certificate = preview.certificate;
-  if (!certificate) return "";
-  const rows = [
-    ["RUC", certificate.ruc],
-    ["Razón social", certificate.legal_name],
-    ["Subject", certificate.subject],
-    ["Issuer", certificate.issuer],
-    ["Serie", certificate.serial],
-    ["Vigente desde", formatFiscalDate(certificate.not_before)],
-    ["Vigente hasta", formatFiscalDate(certificate.not_after)],
-    ["Huella SHA-256", certificate.fingerprint_sha256],
-  ].filter(([, value]) => value);
-  return `<footer class="certificate">
-    <h2>Certificado digital</h2>
-    <dl class="data-grid">
-      ${rows
-        .map(
-          ([label, value]) =>
-            `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`,
-        )
-        .join("")}
-    </dl>
-  </footer>`;
 }
 
 function renderTotals(preview: FiscalDocumentPreview): string {
@@ -456,7 +414,6 @@ export function buildFiscalDocumentHtml(preview: FiscalDocumentPreview): string 
         <p class="doc-number">${escapeHtml(document.formatted_number)}</p>
         <p class="meta">Fecha de emisión: ${escapeHtml(formatFiscalDate(document.issue_date))}</p>
         <p class="meta">Moneda: ${escapeHtml(document.currency)}</p>
-        <p class="meta">Ambiente: ${escapeHtml(document.environment || "—")}</p>
       </div>
     </header>
 
@@ -473,8 +430,7 @@ export function buildFiscalDocumentHtml(preview: FiscalDocumentPreview): string 
     ${renderAnnulment(preview)}
     ${renderItems(preview)}
     ${renderTotals(preview)}
-    ${renderStatus(preview)}
-    ${renderCertificate(preview)}
+    ${renderQr(preview)}
   </main>
 </body>
 </html>`;
@@ -539,7 +495,6 @@ export function buildFiscalDocumentPdf(
   doc.setFontSize(7.5);
   doc.text(`Fecha de emisión: ${formatFiscalDate(document.issue_date)}`, boxX + boxWidth / 2, boxY + 22, { align: "center" });
   doc.text(`Moneda: ${document.currency}`, boxX + boxWidth / 2, boxY + 26, { align: "center" });
-  doc.text(`Ambiente: ${document.environment || "—"}`, boxX + boxWidth / 2, boxY + 30, { align: "center" });
 
   let headerY = 18;
   const issuerWidth = contentWidth - boxWidth - 8;
@@ -675,36 +630,29 @@ export function buildFiscalDocumentPdf(
     y += 4.2;
   }
 
-  const statusRows = [
-    ["Estado de transporte", preview.status.transport_status],
-    ["Estado tributario", preview.status.tax_status],
-    ["Código SUNAT", preview.status.sunat_code],
-    ["Descripción SUNAT", preview.status.sunat_description],
-    ["Código CDR", preview.status.cdr_code],
-    ["Descripción CDR", preview.status.cdr_description],
-    ["Ticket", preview.status.ticket],
-  ].filter(([, value]) => value) as Array<[string, string]>;
-  if (statusRows.length > 0) {
-    drawBlockTitle("Estado SUNAT");
-    for (const [label, value] of statusRows) writeField(label, value, 8);
-  }
-
-  if (preview.certificate) {
-    drawBlockTitle("Certificado digital");
-    const certificate = preview.certificate;
-    writeField("RUC", certificate.ruc, 7.5);
-    writeField("Razón social", certificate.legal_name, 7.5);
-    writeField("Subject", certificate.subject, 7.5);
-    writeField("Issuer", certificate.issuer, 7.5);
-    writeField("Serie", certificate.serial, 7.5);
-    writeField("Vigente desde", formatFiscalDate(certificate.not_before), 7.5);
-    writeField("Vigente hasta", formatFiscalDate(certificate.not_after), 7.5);
-    writeField("Huella SHA-256", certificate.fingerprint_sha256, 7.5);
+  if (preview.qr) {
+    const qrSize = 32;
+    // Reserve title + image + margin so the QR never splits across pages.
+    ensure(qrSize + 18);
+    drawBlockTitle("Código QR");
+    const qrTop = y;
+    try {
+      doc.addImage(
+        `data:image/png;base64,${preview.qr.png_base64}`,
+        "PNG",
+        margin,
+        qrTop,
+        qrSize,
+        qrSize,
+      );
+      y = qrTop + qrSize + 4;
+    } catch {
+      y = qrTop;
+    }
   }
 
   doc.setProperties({
     title: `${title} ${document.formatted_number}`,
-    subject: "Representación impresa del documento fiscal",
     creator: "LibreFact",
   });
 }

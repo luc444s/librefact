@@ -65,9 +65,15 @@ function preview(overrides: Partial<FiscalDocumentPreview> = {}): FiscalDocument
     },
     certificate: null,
     annulment: null,
+    qr: null,
     ...overrides,
   };
 }
+
+const QR_PNG_BASE64 =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lK3Q6wAAAABJRU5ErkJggg==";
+const QR_PAYLOAD =
+  "10180103126|01|F001|00000020|1.18|0.18|04/12/2026|6|20123456789|AbCdEf==|";
 
 describe("fiscal document HTML", () => {
   it("is an autonomous light document without scripts or external resources", () => {
@@ -185,6 +191,98 @@ describe("fiscal document HTML", () => {
     expect(doc.getNumberOfPages()).toBeGreaterThanOrEqual(1);
     expect(doc.internal.pageSize.getWidth()).toBeCloseTo(210, 1);
     expect(doc.internal.pageSize.getHeight()).toBeCloseTo(297, 1);
+  });
+
+  it("omits technical blocks from the printed representation", () => {
+    const html = buildFiscalDocumentHtml(
+      preview({
+        certificate: {
+          ruc: "20999999999",
+          legal_name: "CERT LEGAL NAME",
+          subject: "CN=CERT SUBJECT",
+          issuer: "CERT ISSUER",
+          serial: "CERT-SERIAL",
+          not_before: "2026-01-01T00:00:00+00:00",
+          not_after: "2027-01-01T00:00:00+00:00",
+          fingerprint_sha256: "f".repeat(64),
+        },
+      }),
+    );
+
+    for (const forbidden of [
+      "Ambiente:",
+      "Estado SUNAT",
+      "Estado de transporte",
+      "Estado tributario",
+      "Código CDR",
+      "Descripción CDR",
+      "Certificado digital",
+      "Subject",
+      "Issuer",
+      "Vigente desde",
+      "Vigente hasta",
+      "Huella SHA-256",
+      "CERT LEGAL NAME",
+    ]) {
+      expect(html).not.toContain(forbidden);
+    }
+    expect(html).toContain("ARMAS QUEZADA TITO MILTON");
+    expect(html).toContain("RUC: 10180103126");
+    expect(html).toContain("CLIENTE BETA PRUEBA");
+    expect(html).toContain("Razón social");
+
+    const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
+    buildFiscalDocumentPdf(preview(), doc);
+    const pdf = doc.output();
+    for (const forbidden of [
+      "Ambiente:",
+      "Estado SUNAT",
+      "Estado de transporte",
+      "Estado tributario",
+      "Certificado digital",
+      "Subject",
+      "Vigente desde",
+      "Huella SHA-256",
+    ]) {
+      expect(pdf).not.toContain(forbidden);
+    }
+  });
+
+  it("renders the QR image and payload when available in HTML and PDF", () => {
+    const withQr = preview({
+      qr: { payload: QR_PAYLOAD, png_base64: QR_PNG_BASE64 },
+    });
+    const html = buildFiscalDocumentHtml(withQr);
+    expect(html).toContain("Código QR");
+    expect(html).toContain(`data:image/png;base64,${QR_PNG_BASE64}`);
+    expect(html).toContain(QR_PAYLOAD);
+
+    const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
+    const calls: unknown[][] = [];
+    const original = doc.addImage.bind(doc);
+    doc.addImage = ((...args: unknown[]) => {
+      calls.push(args);
+      return (original as (...values: unknown[]) => unknown)(...args);
+    }) as typeof doc.addImage;
+    buildFiscalDocumentPdf(withQr, doc);
+    expect(calls.length).toBe(1);
+    expect(calls[0][0]).toBe(`data:image/png;base64,${QR_PNG_BASE64}`);
+  });
+
+  it("does not render a fake QR when qr is null", () => {
+    const html = buildFiscalDocumentHtml(preview({ qr: null }));
+    expect(html).not.toContain("data:image/png;base64,");
+    expect(html).not.toContain("Código QR");
+    expect(html.toLowerCase()).not.toContain("<img");
+
+    const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
+    let added = false;
+    doc.addImage = (() => {
+      added = true;
+      return doc;
+    }) as typeof doc.addImage;
+    buildFiscalDocumentPdf(preview({ qr: null }), doc);
+    expect(added).toBe(false);
   });
 
   it("names downloads by document kind without unsafe characters", () => {
