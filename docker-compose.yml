@@ -188,6 +188,8 @@ services:
       LIBREFACT_FISCAL_PUBLIC_BIND: 0.0.0.0:9119
     networks:
       - default
+      # Salida HTTPS a Google reCAPTCHA siteverify.
+      - egress
     depends_on:
       db:
         condition: service_healthy

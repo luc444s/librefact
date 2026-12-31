@@ -429,8 +429,9 @@ en PostgreSQL ni expone datos internos (tenant, rutas, claves R2).
 4. nginx de `app` resuelve `fiscal-public-api` por DNS dinámico de Docker en
    `location ^~ /api/v1/public/fiscal/` con timeouts acotados (5s conexión,
    15s lectura/escritura) sin alterar las rutas `/api/` existentes. El servicio
-   está solo en la red `default`, sin `egress` ni puertos publicados, y la app
-   no bloquea su arranque si falla.
+   está en las redes `default` y `egress` (necesita salida HTTPS a Google para
+   reCAPTCHA siteverify), sin puertos publicados, y la app no bloquea su
+   arranque si falla.
 
 ### Rollback
 
