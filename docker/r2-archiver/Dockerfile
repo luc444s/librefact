@@ -13,7 +13,7 @@ COPY services/r2-archiver/src ./src
 
 # El target y el registry en cache mounts persisten entre builds aunque cambie
 # el código: solo se recompila el crate propio, no las dependencias.
-RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry \
+RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,id=r2-archiver-target,target=/src/target,sharing=locked \
     cargo build --release --locked \
     && cp target/release/r2-archiver /usr/local/bin/r2-archiver

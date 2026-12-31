@@ -13,7 +13,7 @@ COPY services/sunat-worker/src ./src
 
 # El target y el registry en cache mounts persisten entre builds aunque cambie
 # el código: solo se recompila el crate propio, no las dependencias.
-RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry \
+RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,id=sunat-worker-target,target=/src/target,sharing=locked \
     cargo build --release --locked \
     && cp target/release/sunat-worker /usr/local/bin/sunat-worker
