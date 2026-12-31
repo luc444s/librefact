@@ -31,8 +31,9 @@ jobs:
             -v "$GITHUB_WORKSPACE:/src" \
             -w /src \
             rust:1.100-slim-bookworm \
-            bash -lc "
+            bash -c "
               set -euo pipefail
+              export PATH=/usr/local/cargo/bin:\$PATH
               apt-get update
               apt-get install -y --no-install-recommends build-essential pkg-config cmake ca-certificates
               cargo build --release --locked --manifest-path services/${{ matrix.service }}/Cargo.toml
