@@ -13,6 +13,7 @@ use uuid::Uuid;
 const ARCHIVE_TABLE_SQL: &str = r#"
 CREATE TABLE fiscal_artifact_archives (
     id VARCHAR(36) PRIMARY KEY,
+    public_token VARCHAR(32) NOT NULL UNIQUE,
     tenant_id VARCHAR(36) NOT NULL,
     entity_type VARCHAR(24) NOT NULL,
     entity_id VARCHAR(36) NOT NULL,
@@ -105,18 +106,19 @@ impl TestSchema {
         sqlx::query(
             r#"
             INSERT INTO fiscal_artifact_archives (
-                id, tenant_id, entity_type, entity_id, environment, issuer_ruc,
+                id, public_token, tenant_id, entity_type, entity_id, environment, issuer_ruc,
                 document_type, series, number, artifact_kind, source_path,
                 source_hash, source_size, status, max_attempts
             ) VALUES (
-                $1, $2, 'FISCAL_EMISSION', $3, 'PRODUCTION', '20608856197',
-                '01', 'F001', 123, $4, 'storage/sunat/x.xml',
+                $1, $2, $3, 'FISCAL_EMISSION', $4, 'PRODUCTION', '20608856197',
+                '01', 'F001', 123, $5, 'storage/sunat/x.xml',
                 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-                10, $5, $6
+                10, $6, $7
             )
             "#,
         )
         .bind(&id)
+        .bind(Uuid::new_v4().simple().to_string())
         .bind(tenant_id)
         .bind(entity_id)
         .bind(kind)

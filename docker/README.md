@@ -193,11 +193,15 @@ Con el preflight en verde:
 
 El servicio Rust `r2-archiver` copia de forma asíncrona los artefactos
 inmutables de emisiones y notas (PDF, XML firmado y XML del CDR extraído del
-ZIP) a un bucket R2, particionados por el `slug` del tenant:
+ZIP) a un bucket R2 usando una clave pública opaca de 128 bits por artefacto:
 
 ```text
-{prefix}/{tenant_slug}/{environment}/{issuer_ruc}/{document_type}/{series}-{number}/{pdf|xml|cdr}/{filename}
+d/{public_token}
 ```
+
+La URL pública que ve el usuario es `https://<dominio>/d/<public_token>`, sin
+tenant, RUC, serie, nombre de archivo ni extensión `.xml`/`.pdf`. La identidad
+fiscal completa sigue en los metadatos del objeto y en la base de datos.
 
 Está desactivado por defecto con `LIBREFACT_R2_ARCHIVE_ENABLED=false`. Con el
 flag apagado la app no inserta filas en `fiscal_artifact_archives`, el modal de
@@ -214,9 +218,9 @@ obligatorias:
 - `LIBREFACT_R2_ACCESS_KEY_ID`,
 - `LIBREFACT_R2_SECRET_ACCESS_KEY`,
 - `LIBREFACT_R2_PUBLIC_BASE_URL` (URL HTTPS pública del bucket o dominio
-  propio, sin `/` final; se usa para los links públicos del modal).
+  propio, sin `/` final; se usa para los links públicos `/d/{token}` del modal).
 
-Opcionales: `LIBREFACT_R2_REGION` (`auto`), `LIBREFACT_R2_PREFIX` (`tutofact`),
+Opcionales: `LIBREFACT_R2_REGION` (`auto`),
 `LIBREFACT_R2_CONCURRENCY` (`4`), `LIBREFACT_R2_POLL_INTERVAL_MS` (`1000`),
 `LIBREFACT_R2_LEASE_SECONDS` (`60`), `LIBREFACT_R2_MAX_ATTEMPTS` (`8`),
 `LIBREFACT_R2_HEALTH_BIND` (`127.0.0.1:9118` por defecto en el binario) y
@@ -261,8 +265,10 @@ acciones responden `409` sin hacer llamadas de red ni escrituras.
 
 ### Operación y backfill
 
-1. Aplica las migraciones `0020` (outbox R2) y `0011` de `configuracion`
-   (permisos de la pestaña); el arranque de `app` las aplica automáticamente.
+1. Aplica las migraciones `0020` (outbox R2), `0021` (tokens públicos opacos)
+   y `0011` de `configuracion` (permisos de la pestaña); el arranque de `app`
+   las aplica automáticamente. `0021` reencola los objetos ya archivados para
+   publicarlos bajo la nueva clave opaca.
 2. Configura las variables R2 en `.env` y recrea `app` y `r2-archiver`:
 
    ```bash

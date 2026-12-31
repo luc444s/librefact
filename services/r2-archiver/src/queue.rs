@@ -26,7 +26,7 @@ SET status = 'RUNNING',
     updated_at = now()
 FROM candidates AS c
 WHERE a.id = c.id
-RETURNING a.id, a.tenant_id, a.entity_type, a.entity_id, a.environment,
+RETURNING a.id, a.public_token, a.tenant_id, a.entity_type, a.entity_id, a.environment,
           a.issuer_ruc, a.document_type, a.series, a.number, a.artifact_kind,
           a.source_path, a.source_hash, a.source_size, a.status,
           a.attempt_count, a.max_attempts, a.available_at, a.locked_by,

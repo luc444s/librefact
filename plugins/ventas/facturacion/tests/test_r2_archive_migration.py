@@ -259,3 +259,87 @@ def test_migration_constraints_reject_invalid_archive_rows(postgres_engine):
     with session_factory() as session:
         migration.downgrade(session)
         session.commit()
+
+
+MIGRATION_0021_PATH = (
+    Path(__file__).resolve().parents[2]
+    / "migrations"
+    / "0021_opaque_public_artifact_tokens.py"
+)
+
+
+def _load_migration_0021():
+    spec = importlib.util.spec_from_file_location(
+        "migration_0021", MIGRATION_0021_PATH
+    )
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_0021_adds_opaque_tokens_and_requeues_legacy_archived_rows(postgres_engine):
+    migration_0020 = _load_migration()
+    migration_0021 = _load_migration_0021()
+    session_factory = sessionmaker(bind=postgres_engine)
+
+    with session_factory() as session:
+        migration_0020.upgrade(session)
+        session.commit()
+
+    with session_factory() as session:
+        _insert_archive(session, status="ARCHIVED")
+        session.execute(
+            text(
+                "UPDATE fiscal_artifact_archives "
+                "SET object_key = 'tutofact/body-plus/PRODUCTION/a.xml' "
+                "WHERE id = 'archive-1'"
+            )
+        )
+        session.commit()
+
+    with session_factory() as session:
+        migration_0021.upgrade(session)
+        session.commit()
+
+    with session_factory() as session:
+        row = session.execute(
+            text(
+                "SELECT public_token, status, object_key "
+                "FROM fiscal_artifact_archives WHERE id = 'archive-1'"
+            )
+        ).one()
+    token, status, object_key = row
+    assert len(token) == 32
+    assert all(ch in "0123456789abcdef" for ch in token)
+    assert status == "PENDING"
+    assert object_key is None
+
+    with session_factory() as session:
+        with pytest.raises(DBAPIError):
+            session.execute(
+                text(
+                    "INSERT INTO fiscal_artifact_archives ("
+                    "id, public_token, tenant_id, entity_type, entity_id, "
+                    "environment, issuer_ruc, document_type, series, number, "
+                    "artifact_kind, source_path, source_hash, source_size"
+                    ") VALUES ("
+                    "'archive-2', :token, 'tenant-1', 'FISCAL_EMISSION', "
+                    "'emission-1', 'BETA', '20608856197', '01', 'F001', 124, "
+                    "'PDF', 'storage/sunat/pdf/b.pdf', :hash, 10"
+                    ")"
+                ),
+                {"token": token, "hash": "b" * 64},
+            )
+            session.commit()
+        session.rollback()
+
+    with session_factory() as session:
+        migration_0021.downgrade(session)
+        session.commit()
+    assert "public_token" not in _columns(postgres_engine, "fiscal_artifact_archives")
+
+    with session_factory() as session:
+        migration_0021.upgrade(session)
+        session.commit()
+    assert "public_token" in _columns(postgres_engine, "fiscal_artifact_archives")

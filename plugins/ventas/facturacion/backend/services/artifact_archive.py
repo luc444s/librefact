@@ -12,6 +12,7 @@ import hashlib
 import json
 import logging
 import os
+import secrets
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import quote
@@ -248,6 +249,7 @@ def enqueue(db: Session, entity, kind: str, path: str, hash: str, size: int):
         return existing
 
     row = FiscalArtifactArchive(
+        public_token=secrets.token_hex(16),
         tenant_id=context["tenant_id"],
         entity_type=context["entity_type"],
         entity_id=context["entity_id"],
@@ -341,17 +343,12 @@ def enqueue_note_artifacts(db: Session, note, *, root: Path | None = None) -> in
     return queued
 
 
-def _public_url(base: str, object_key: str) -> str | None:
-    key = object_key.strip().lstrip("/")
-    if not key:
+def _public_url(base: str, public_token: str | None) -> str | None:
+    """Build an opaque public URL: {base}/d/{32-hex-token} (no filename/extension)."""
+    token = str(public_token or "").strip().lower()
+    if len(token) != 32 or any(ch not in "0123456789abcdef" for ch in token):
         return None
-    segments = [segment for segment in key.split("/") if segment]
-    if not segments or any(segment in (".", "..") for segment in segments):
-        return None
-    if key.lower().endswith(".zip"):
-        return None
-    encoded = "/".join(quote(segment, safe="") for segment in segments)
-    return f"{base}/{encoded}"
+    return f"{base}/d/{quote(token, safe='')}"
 
 
 def public_links_for_emissions(
@@ -370,7 +367,6 @@ def public_links_for_emissions(
                 FiscalArtifactArchive.entity_type == "FISCAL_EMISSION",
                 FiscalArtifactArchive.entity_id.in_(list(emission_ids)),
                 FiscalArtifactArchive.status == "ARCHIVED",
-                FiscalArtifactArchive.object_key.is_not(None),
             )
         ).all()
     except Exception as exc:  # noqa: BLE001 - reading emissions must never break on links
@@ -386,7 +382,7 @@ def public_links_for_emissions(
             continue
         if empty[row.entity_id][link_key] is not None:
             continue
-        link = _public_url(base, str(row.object_key or ""))
+        link = _public_url(base, row.public_token)
         if link is not None:
             empty[row.entity_id][link_key] = link
     return empty

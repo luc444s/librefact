@@ -174,23 +174,23 @@ def test_public_links_only_include_archived_same_tenant_objects(db, monkeypatch)
         artifact_archive.enqueue(db, emission, "XML", emission.xml_path, "b" * 64, 10),
     ]
     rows[0].status = "ARCHIVED"
-    rows[0].object_key = "tutofact/body-plus/PRODUCTION/20608856197/01/F001-00000123/pdf/a b.pdf"
+    rows[0].object_key = "d/" + rows[0].public_token
     rows[1].status = "FAILED"
-    rows[1].object_key = "tutofact/body-plus/PRODUCTION/20608856197/01/F001-00000123/xml/a.xml"
+    rows[1].object_key = "d/" + rows[1].public_token
     other = _emission(emission_id="emission-2", tenant_id="tenant-b")
     other_row = artifact_archive.enqueue(db, other, "CDR", other.cdr_zip_path, "c" * 64, 10)
     other_row.status = "ARCHIVED"
-    other_row.object_key = "tutofact/other/PRODUCTION/20608856197/01/F001-00000123/cdr/a.cdr.xml"
+    other_row.object_key = "d/" + other_row.public_token
     db.flush()
 
     links = artifact_archive.public_links_for_emission(
         db, tenant_id="tenant-a", emission_id=emission.id
     )
 
-    assert links["pdf"] == (
-        "https://pub-test.r2.dev/tutofact/body-plus/PRODUCTION/20608856197/01/"
-        "F001-00000123/pdf/a%20b.pdf"
-    )
+    assert links["pdf"] == f"https://pub-test.r2.dev/d/{rows[0].public_token}"
+    assert len(rows[0].public_token) == 32
+    assert all(ch in "0123456789abcdef" for ch in rows[0].public_token)
+    assert not links["pdf"].endswith(".xml")
     assert links["xml"] is None
     assert links["cdr"] is None
 
@@ -206,7 +206,7 @@ def test_public_links_are_null_when_disabled_or_missing_base(db, monkeypatch):
     emission = _emission()
     row = artifact_archive.enqueue(db, emission, "PDF", emission.pdf_path, "a" * 64, 10)
     row.status = "ARCHIVED"
-    row.object_key = "tutofact/body-plus/PRODUCTION/20608856197/01/F001-00000123/pdf/a.pdf"
+    row.object_key = "d/" + row.public_token
     db.flush()
 
     monkeypatch.delenv("LIBREFACT_R2_PUBLIC_BASE_URL", raising=False)

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import secrets
 from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import uuid4
@@ -25,6 +26,11 @@ def _new_uuid() -> str:
 
 def _utc_now() -> datetime:
     return datetime.now(UTC)
+
+
+def _new_public_token() -> str:
+    """Opaque 128-bit token used in public artifact URLs."""
+    return secrets.token_hex(16)
 
 
 class FiscalEmission(Base):
@@ -288,6 +294,9 @@ class FiscalArtifactArchive(Base):
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_uuid)
+    public_token: Mapped[str] = mapped_column(
+        String(32), nullable=False, unique=True, index=True, default=_new_public_token
+    )
     tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), nullable=False, index=True)
     entity_type: Mapped[str] = mapped_column(String(24), nullable=False)
     entity_id: Mapped[str] = mapped_column(String(36), nullable=False)

@@ -46,6 +46,7 @@ impl ArtifactKind {
 #[derive(Clone, Debug, FromRow)]
 pub struct ArchiveRow {
     pub id: String,
+    pub public_token: String,
     pub tenant_id: String,
     pub entity_type: String,
     pub entity_id: String,

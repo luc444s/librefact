@@ -21,7 +21,6 @@ pub struct Config {
     pub secret_access_key: String,
     pub public_base_url: String,
     pub region: String,
-    pub prefix: String,
     pub concurrency: usize,
     pub poll_interval_ms: u64,
     pub lease_seconds: i64,
@@ -40,7 +39,6 @@ impl Config {
             secret_access_key: String::new(),
             public_base_url: String::new(),
             region: "auto".to_string(),
-            prefix: "tutofact".to_string(),
             concurrency: 4,
             poll_interval_ms: 1000,
             lease_seconds: 60,
@@ -82,12 +80,6 @@ impl Config {
         if region.trim().is_empty() {
             return Err(ConfigError::Invalid("LIBREFACT_R2_REGION"));
         }
-        let prefix = optional("LIBREFACT_R2_PREFIX", "tutofact")?;
-        let prefix = prefix.trim().trim_matches('/').to_string();
-        if prefix.is_empty() || prefix.split('/').any(|part| !valid_segment(part)) {
-            return Err(ConfigError::Invalid("LIBREFACT_R2_PREFIX"));
-        }
-
         let concurrency = parse_usize("LIBREFACT_R2_CONCURRENCY", 4)?;
         let poll_interval_ms = parse_u64("LIBREFACT_R2_POLL_INTERVAL_MS", 1000)?;
         let lease_seconds = parse_i64("LIBREFACT_R2_LEASE_SECONDS", 60)?;
@@ -118,7 +110,6 @@ impl Config {
             secret_access_key,
             public_base_url,
             region,
-            prefix,
             concurrency,
             poll_interval_ms,
             lease_seconds,
@@ -293,7 +284,6 @@ mod tests {
             "LIBREFACT_R2_SECRET_ACCESS_KEY",
             "LIBREFACT_R2_PUBLIC_BASE_URL",
             "LIBREFACT_R2_REGION",
-            "LIBREFACT_R2_PREFIX",
             "LIBREFACT_R2_CONCURRENCY",
             "LIBREFACT_R2_POLL_INTERVAL_MS",
             "LIBREFACT_R2_LEASE_SECONDS",
@@ -351,7 +341,6 @@ mod tests {
         assert_eq!(config.endpoint, "https://acc.r2.cloudflarestorage.com");
         assert_eq!(config.public_base_url, "https://pub-test.r2.dev");
         assert_eq!(config.region, "auto");
-        assert_eq!(config.prefix, "tutofact");
         assert_eq!(
             config.normalized_database_url(),
             "postgres://u:p@db/librefact"

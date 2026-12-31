@@ -4,7 +4,7 @@ use thiserror::Error;
 
 use crate::config::Config;
 use crate::key::{
-    build_object_key, normalize_document_type, normalize_environment, normalize_number,
+    build_public_object_key, normalize_document_type, normalize_environment, normalize_number,
     normalize_series, validate_ruc, validate_slug, KeyError,
 };
 use crate::model::{ArchiveRow, ArchivedInfo, ArtifactKind};
@@ -88,22 +88,12 @@ pub async fn process_artifact_async(
     let kind = ArtifactKind::parse(&row.artifact_kind)
         .ok_or_else(|| ProcessingFailure::permanent("ARTIFACT_KIND_INVALID", "tipo invalido"))?;
     let slug = validate_slug(tenant_slug).map_err(key_failure)?;
-    let environment = normalize_environment(&row.environment).map_err(key_failure)?;
-    let ruc = validate_ruc(&row.issuer_ruc).map_err(key_failure)?;
+    let _environment = normalize_environment(&row.environment).map_err(key_failure)?;
+    let _ruc = validate_ruc(&row.issuer_ruc).map_err(key_failure)?;
     let document_type = normalize_document_type(&row.document_type).map_err(key_failure)?;
     let series = normalize_series(&row.series).map_err(key_failure)?;
     let number = normalize_number(row.number).map_err(key_failure)?;
-    let object_key = build_object_key(
-        &config.prefix,
-        &slug,
-        &environment,
-        &ruc,
-        &document_type,
-        &series,
-        row.number,
-        kind,
-    )
-    .map_err(key_failure)?;
+    let object_key = build_public_object_key(&row.public_token).map_err(key_failure)?;
 
     let prepared = storage
         .prepare(
@@ -232,7 +222,6 @@ mod tests {
     fn config() -> Config {
         let mut config = Config::disabled();
         config.enabled = true;
-        config.prefix = "tutofact".to_string();
         config.bucket = "tutofact-bucket".to_string();
         config
     }
@@ -241,6 +230,7 @@ mod tests {
         let now = Utc::now();
         ArchiveRow {
             id: "archive-1".to_string(),
+            public_token: "0123456789abcdef0123456789abcdef".to_string(),
             tenant_id: "tenant-1".to_string(),
             entity_type: "FISCAL_EMISSION".to_string(),
             entity_id: "emission-1".to_string(),
@@ -312,7 +302,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             info.object_key,
-            "tutofact/body-plus/PRODUCTION/20608856197/01/F001-00000123/xml/20608856197-01-F001-00000123.xml"
+            "d/0123456789abcdef0123456789abcdef"
         );
         assert_eq!(info.bucket, "tutofact-bucket");
         assert_eq!(info.archived_size, xml.len() as i64);
@@ -339,8 +329,8 @@ mod tests {
         let pdf_info = process_artifact_async(&storage, &config, &pdf_row, "body-plus", &store)
             .await
             .unwrap();
-        assert!(pdf_info.object_key.contains("/pdf/"));
-        assert_eq!(pdf_info.object_key.rsplit('.').next(), Some("pdf"));
+        assert_eq!(pdf_info.object_key, "d/0123456789abcdef0123456789abcdef");
+        assert!(!pdf_info.object_key.contains(".pdf"));
 
         let cdr_xml = b"<ApplicationResponse><ResponseCode>0</ResponseCode></ApplicationResponse>";
         let cdr_zip = zip_with_xml(cdr_xml);
@@ -350,7 +340,8 @@ mod tests {
         let cdr_info = process_artifact_async(&storage, &config, &cdr_row, "body-plus", &store)
             .await
             .unwrap();
-        assert!(cdr_info.object_key.ends_with(".cdr.xml"));
+        assert_eq!(cdr_info.object_key, "d/0123456789abcdef0123456789abcdef");
+        assert!(!cdr_info.object_key.ends_with(".xml"));
         assert_eq!(cdr_info.archived_size, cdr_xml.len() as i64);
         let state = state.lock().unwrap();
         let stored_cdr = state.objects.get(&cdr_info.object_key).unwrap();

@@ -22,19 +22,20 @@ describe("fiscal public links", () => {
 
   it("builds safe hrefs for archived public artifacts", () => {
     const links = publicArtifactLinks({
-      pdf: "https://pub-test.r2.dev/tutofact/demo/PRODUCTION/20123456789/01/F001-1/pdf/a.pdf",
-      xml: "https://pub-test.r2.dev/tutofact/demo/PRODUCTION/20123456789/01/F001-1/xml/a.xml",
-      cdr: "https://pub-test.r2.dev/tutofact/demo/PRODUCTION/20123456789/01/F001-1/cdr/a.cdr.xml",
+      pdf: "https://fiscal.systutor.com/d/7f2c9a4e81b63d205ac894f16e7b302d",
+      xml: "https://fiscal.systutor.com/d/8f2c9a4e81b63d205ac894f16e7b302e",
+      cdr: "https://fiscal.systutor.com/d/9f2c9a4e81b63d205ac894f16e7b302f",
     });
     expect(links[0].href).toBe(
-      "https://pub-test.r2.dev/tutofact/demo/PRODUCTION/20123456789/01/F001-1/pdf/a.pdf",
+      "https://fiscal.systutor.com/d/7f2c9a4e81b63d205ac894f16e7b302d",
     );
     expect(links[1].href).toBe(
-      "https://pub-test.r2.dev/tutofact/demo/PRODUCTION/20123456789/01/F001-1/xml/a.xml",
+      "https://fiscal.systutor.com/d/8f2c9a4e81b63d205ac894f16e7b302e",
     );
     expect(links[2].href).toBe(
-      "https://pub-test.r2.dev/tutofact/demo/PRODUCTION/20123456789/01/F001-1/cdr/a.cdr.xml",
+      "https://fiscal.systutor.com/d/9f2c9a4e81b63d205ac894f16e7b302f",
     );
+    expect(links.some((item) => item.href?.endsWith(".xml"))).toBe(false);
     expect(links.every((item) => item.available)).toBe(true);
   });
 

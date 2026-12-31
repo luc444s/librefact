@@ -369,12 +369,12 @@ async fn upsert_archive_row(
     let result = sqlx::query(
         r#"
         INSERT INTO fiscal_artifact_archives (
-            id, tenant_id, entity_type, entity_id, environment, issuer_ruc,
+            id, public_token, tenant_id, entity_type, entity_id, environment, issuer_ruc,
             document_type, series, number, artifact_kind, source_path,
             source_hash, source_size, status, attempt_count, max_attempts
         ) VALUES (
-            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
-            'PENDING', 0, $14
+            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
+            'PENDING', 0, $15
         )
         ON CONFLICT (tenant_id, entity_type, entity_id, artifact_kind)
         DO UPDATE SET
@@ -404,6 +404,7 @@ async fn upsert_archive_row(
         "#,
     )
     .bind(Uuid::new_v4().to_string())
+    .bind(Uuid::new_v4().simple().to_string())
     .bind(tenant_id)
     .bind(entity_type)
     .bind(entity_id)

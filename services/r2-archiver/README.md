@@ -1,8 +1,9 @@
 # r2-archiver
 
 Servicio Rust que archiva de forma asíncrona los artefactos fiscales locales
-(PDF, XML firmado y XML del CDR) en Cloudflare R2, usando un bucket único con
-partición por `slug` del tenant. Es una capacidad nueva en Rust; el backend
+(PDF, XML firmado y XML del CDR) en Cloudflare R2, usando un bucket único y una
+clave pública opaca por artefacto (`d/{token}`) para no exponer tenant, RUC,
+documento ni extensión en la URL. Es una capacidad nueva en Rust; el backend
 Python solo registra filas de outbox y genera el PDF local mínimo.
 
 ## Arquitectura
@@ -15,13 +16,11 @@ Python solo registra filas de outbox y genera el PDF local mínimo.
 - `queue`: reclama filas `PENDING`/`RETRY_WAIT` con `FOR UPDATE SKIP LOCKED`,
   incrementa intentos, toma lease renovable, persiste `ARCHIVED`/`RETRY_WAIT`/
   `FAILED` y recupera leases vencidos.
-- `key`: resuelve el slug desde `tenants.id = tenant_id` en PostgreSQL (nunca
-  desde payload/archivo) y normaliza entorno, tipo de documento, serie, RUC y
-  número. Clave determinista:
-
-  ```text
-  {prefix}/{slug}/{environment}/{issuer_ruc}/{document_type}/{series}-{number}/{pdf|xml|cdr}/{filename}
-  ```
+- `key`: valida el token público de 32 hex (128 bits) de la fila de outbox y
+  construye la clave opaca `d/{token}`; la identidad fiscal completa
+  (`slug`, entorno, RUC, tipo, serie, número) queda en los metadatos del objeto.
+  La URL pública es `{LIBREFACT_R2_PUBLIC_BASE_URL}/d/{token}`, sin extensión
+  ni nombre de archivo.
 
 - `storage`: resuelve rutas dentro de `storage/sunat/` sin traversal, verifica
   SHA-256 y tamaño contra la fila, valida cabecera `%PDF-` para PDF y XML básico
@@ -56,9 +55,8 @@ Python solo registra filas de outbox y genera el PDF local mínimo.
 | `LIBREFACT_R2_BUCKET` | requerida con flag activo | Bucket único |
 | `LIBREFACT_R2_ACCESS_KEY_ID` | requerida con flag activo | Access key del token limitado al bucket |
 | `LIBREFACT_R2_SECRET_ACCESS_KEY` | requerida con flag activo | Secret del token (nunca se loguea) |
-| `LIBREFACT_R2_PUBLIC_BASE_URL` | requerida con flag activo | URL HTTPS pública para los links del modal |
+| `LIBREFACT_R2_PUBLIC_BASE_URL` | requerida con flag activo | URL HTTPS pública del bucket/dominio propio para los links opacos `/d/{token}` |
 | `LIBREFACT_R2_REGION` | `auto` | Región SigV4 |
-| `LIBREFACT_R2_PREFIX` | `tutofact` | Prefijo raíz del bucket |
 | `LIBREFACT_R2_CONCURRENCY` | `4` | Concurrencia de archivado |
 | `LIBREFACT_R2_POLL_INTERVAL_MS` | `1000` | Pausa sin trabajo |
 | `LIBREFACT_R2_LEASE_SECONDS` | `60` | Duración del lease |
