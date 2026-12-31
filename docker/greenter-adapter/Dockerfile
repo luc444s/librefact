@@ -5,7 +5,8 @@ FROM composer:2 AS vendor
 WORKDIR /src
 
 COPY services/greenter-adapter/composer.json services/greenter-adapter/composer.lock ./
-RUN composer install \
+RUN --mount=type=cache,target=/tmp/composer-cache \
+    COMPOSER_CACHE_DIR=/tmp/composer-cache composer install \
     --no-dev \
     --no-interaction \
     --prefer-dist \
@@ -14,7 +15,8 @@ RUN composer install \
     --ignore-platform-reqs
 
 COPY services/greenter-adapter /src
-RUN composer install \
+RUN --mount=type=cache,target=/tmp/composer-cache \
+    COMPOSER_CACHE_DIR=/tmp/composer-cache composer install \
     --no-dev \
     --no-interaction \
     --prefer-dist \

@@ -21,7 +21,6 @@ FROM python:3.12-slim AS app
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1 \
     PYTHONPATH=/app:/app/vendor/systutor-core:/app/vendor/systutor-core/src
 
 RUN apt-get update \
@@ -31,18 +30,24 @@ RUN apt-get update \
 
 WORKDIR /app
 
-# Las dependencias pesadas (Playwright + Firefox + wheels) se instalan antes de
-# copiar plugins/automation/frontend: así los deploys que solo cambian código
-# reutilizan la capa cacheada y no vuelven a descargar cientos de MB.
-COPY vendor/systutor-core /app/vendor/systutor-core
+# Las dependencias más pesadas (Playwright + Firefox) dependen solo de
+# automation/requirements.txt, no del código del repo: se instalan primero para
+# que cualquier cambio de código o de vendor/systutor-core reutilice la capa.
 COPY automation/requirements.txt /app/automation/requirements.txt
 
-RUN pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir -e ./vendor/systutor-core httpx "psycopg[binary]" \
-        "fastapi==0.165.0" "opentelemetry-api==1.45.3" \
-        -r ./automation/requirements.txt \
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install --upgrade pip \
+    && pip install -r ./automation/requirements.txt \
     && python -m playwright install --with-deps firefox \
     && rm -rf /var/lib/apt/lists/*
+
+# Editable con el código del kernel; si cambia solo esta capa rápida se invalida.
+COPY vendor/systutor-core /app/vendor/systutor-core
+
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install -e ./vendor/systutor-core httpx "psycopg[binary]" \
+        "fastapi==0.165.0" "opentelemetry-api==1.45.3" \
+        -r ./automation/requirements.txt
 
 # Solo código de automation: nunca .env, state/ ni .venv en la imagen.
 COPY plugins /app/plugins

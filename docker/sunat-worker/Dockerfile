@@ -11,7 +11,12 @@ RUN apt-get update \
 COPY services/sunat-worker/Cargo.toml services/sunat-worker/Cargo.lock ./
 COPY services/sunat-worker/src ./src
 
-RUN cargo build --release --locked
+# El target y el registry en cache mounts persisten entre builds aunque cambie
+# el código: solo se recompila el crate propio, no las dependencias.
+RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=sunat-worker-target,target=/src/target,sharing=locked \
+    cargo build --release --locked \
+    && cp target/release/sunat-worker /usr/local/bin/sunat-worker
 
 
 FROM debian:bookworm-slim
@@ -20,7 +25,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates libgcc-s1 curl \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=build /src/target/release/sunat-worker /usr/local/bin/sunat-worker
+COPY --from=build /usr/local/bin/sunat-worker /usr/local/bin/sunat-worker
 COPY docker/sunat-worker/entrypoint.sh /usr/local/bin/sunat-worker-entrypoint.sh
 
 RUN chmod +x /usr/local/bin/sunat-worker-entrypoint.sh

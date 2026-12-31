@@ -90,6 +90,33 @@ leerlos), configura `DOCKER_UID`/`DOCKER_GID` en `.env` con el UID/GID de tu
 usuario (`id -u` / `id -g`). El entrypoint de `greenter-adapter` ajusta el
 owner de `./secrets/gre` y `./secrets/sunat` al arrancar y periódicamente.
 
+## Caché de compilación (builds rápidos)
+
+Los Dockerfiles usan BuildKit y `--mount=type=cache` para reutilizar descargas y
+compilaciones entre deploys:
+
+- `app`: Playwright/Firefox y las dependencias de `automation/requirements.txt`
+  se instalan en una capa que no depende del código; los wheels usan caché pip.
+- `r2-archiver` y `sunat-worker`: el registry y `target/` de Cargo viven en
+  cache mounts persistentes, así que al cambiar solo el código Rust se
+  recompila el crate propio y no sus dependencias.
+- `greenter-adapter`: Composer usa caché persistente.
+- Frontend: `npm` usa caché persistente.
+
+Para aprovecharla en el servidor:
+
+1. Compila siempre con BuildKit (Docker Compose moderno lo usa por defecto;
+   puedes forzarlo con `DOCKER_BUILDKIT=1`).
+2. **No borres la caché de build** con `docker system prune -af` ni
+   `docker builder prune -af` antes de desplegar. Si necesitas liberar disco,
+   limpia solo imágenes colgantes: `docker image prune -f`.
+3. Construye solo los servicios afectados (por ejemplo
+   `docker compose build app r2-archiver`) y luego recrea el stack con
+   `docker compose up -d`. No uses `--no-cache` en deploys normales.
+4. Si compilas desde otra máquina/CI y quieres compartir la caché con el
+   servidor, usa `docker buildx` con `--cache-from type=registry` y
+   `--cache-to type=registry,mode=max` hacia un registry privado.
+
 ## Redeploy sin dejar el worker parado
 
 Un redeploy que solo recrea `app` puede dejar `sunat-worker` detenido hasta
@@ -255,6 +282,10 @@ Configuración con los conteos de la cola del tenant, la bandera R2 activa y los
   `r2-archiver` y muestra OK/latencia o el fallo saneado.
 - **Sincronizar facturas legacy**: lanza un backfill idempotente acotado al
   tenant autenticado y muestra el progreso con resumen `scanned/queued/skipped`.
+- **Sincronizar PDFs**: genera los PDFs faltantes de emisiones finalizadas del
+  tenant actual (facturas/boletas aceptadas u observadas y rechazadas con
+  evidencia) y los encola en R2; es idempotente y no duplica artefactos ya
+  archivados con el mismo hash.
 - **Reintentar fallidos**: devuelve a `PENDING` solo las filas `FAILED` del
   tenant actual.
 
