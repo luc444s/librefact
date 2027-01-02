@@ -5,6 +5,11 @@ from plugins.ventas.facturacion.backend.schemas.orders import (
     EmitSunatRequest,
     RetryEmissionRequest,
 )
+from plugins.ventas.facturacion.backend.schemas.reissue import (
+    Reissue3111Item,
+    Reissue3111Request,
+    Reissue3111Response,
+)
 from plugins.ventas.facturacion.backend.schemas.preview import (
     FiscalDocumentPreviewRead,
     FiscalPreviewAnnulment,
@@ -25,6 +30,9 @@ __all__ = [
     "FiscalPublicLinks",
     "EmitSunatRequest",
     "RetryEmissionRequest",
+    "Reissue3111Item",
+    "Reissue3111Request",
+    "Reissue3111Response",
     "FiscalDocumentPreviewRead",
     "FiscalPreviewAnnulment",
     "FiscalPreviewCertificate",

@@ -18,6 +18,8 @@ from plugins.ventas.facturacion.backend.schemas import (
     FiscalEmissionPageRead,
     FiscalEmissionRead,
     FiscalPublicLinks,
+    Reissue3111Request,
+    Reissue3111Response,
     RetryEmissionRequest,
 )
 from plugins.ventas.facturacion.backend.services import (
@@ -25,6 +27,7 @@ from plugins.ventas.facturacion.backend.services import (
     document_preview,
     emission_purge,
     emissions,
+    reissue,
 )
 
 def _emission_read(db: Session, tenant_id: str, emission) -> FiscalEmissionRead:
@@ -90,6 +93,41 @@ def list_emissions_endpoint(
         limit,
         offset,
     )
+
+
+@router.post(
+    "/reissue-3111",
+    response_model=Reissue3111Response,
+    dependencies=[REQUIRE_EMISSION_MANAGE],
+)
+def reissue_3111_endpoint(
+    payload: Reissue3111Request,
+    db: Session = DB_SESSION,
+    tenant_context=Depends(get_current_tenant_context),
+) -> Reissue3111Response:
+    tenant_id = tenant_context.current_tenant_id
+    try:
+        if payload.dry_run:
+            result = reissue.dry_run_reissue_3111(
+                db,
+                tenant_id=tenant_id,
+                emission_id=payload.emission_id,
+                limit=payload.limit,
+                confirm_reuse_correlative=payload.confirm_reuse_correlative,
+            )
+        else:
+            result = reissue.reissue_3111_batch(
+                db,
+                tenant_id=tenant_id,
+                emission_id=payload.emission_id,
+                limit=payload.limit,
+                confirm_reuse_correlative=payload.confirm_reuse_correlative,
+            )
+    except reissue.ReissueConflictError as exc:
+        if hasattr(db, "rollback"):
+            db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    return Reissue3111Response.model_validate(result)
 
 
 @router.get("/{emission_id}", response_model=FiscalEmissionRead, dependencies=[REQUIRE_EMISSION_READ])
