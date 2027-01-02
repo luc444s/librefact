@@ -12,6 +12,7 @@ import hashlib
 import json
 import zipfile
 from datetime import date
+from decimal import Decimal, InvalidOperation
 from io import BytesIO
 from pathlib import Path
 
@@ -24,7 +25,14 @@ from plugins.ventas.backend.models import SalesOrder, SalesOrderEvent, SalesOrde
 from plugins.ventas.facturacion.backend.models import FiscalEmission
 
 from . import mapper
-from .contract import TYPE_CODES, canonical
+from .contract import (
+    TYPE_CODES,
+    as_decimal,
+    canonical,
+    normalize_customer_document,
+    quantize_money,
+    quantize_unit_value,
+)
 from .dates import parse_date
 
 _ROOT = Path(__file__).resolve().parents[4]
@@ -41,10 +49,24 @@ class CompatibilityConflict(ValueError):
     """The fiscal identity already exists with different content."""
 
 
-def _num(value, default: float = 0.0) -> float:
+def _num(value, default=0.0) -> Decimal:
     if value in (None, ""):
-        return float(default)
-    return float(value)
+        return as_decimal(default)
+    return as_decimal(value)
+
+
+def _canonical_number(value):
+    if isinstance(value, bool) or value in (None, ""):
+        return value
+    if not isinstance(value, (int, float, Decimal)):
+        return value
+    try:
+        number = as_decimal(value)
+    except ValueError:
+        return value
+    if number == 0:
+        return Decimal("0")
+    return number.normalize()
 
 
 def _issue_date(value) -> date:
@@ -77,10 +99,11 @@ def order_lines(data: dict) -> list[dict]:
     for item in data.get("items") or []:
         quantity = _num(item.get("cantidad"))
         unit_value = _num(item.get("valor_unitario"))
-        subtotal = _num(item.get("subtotal"), quantity * unit_value)
-        igv = _num(item.get("igv"), subtotal * rate / 100)
-        total = _num(item.get("total"), subtotal + igv)
+        subtotal = _num(item.get("subtotal"), quantize_money(quantity * unit_value))
+        igv = _num(item.get("igv"), quantize_money(subtotal * rate / Decimal("100")))
+        total = _num(item.get("total"), quantize_money(subtotal + igv))
         unit_price = item.get("precio_unitario")
+        computed_price = quantize_money(unit_value * (Decimal("1") + rate / Decimal("100")))
         lines.append(
             {
                 "description": str(item.get("descripcion") or ""),
@@ -88,7 +111,7 @@ def order_lines(data: dict) -> list[dict]:
                 "unit_scheme": None,
                 "quantity": quantity,
                 "unit_value": unit_value,
-                "unit_price": _num(unit_price, unit_value * (1 + rate / 100)) if unit_price is not None else unit_value * (1 + rate / 100),
+                "unit_price": _num(unit_price, computed_price),
                 "discount_amount": _num(item.get("descuento")),
                 "tax_affectation_code": _tax_affectation_code(item),
                 "subtotal": subtotal,
@@ -98,7 +121,7 @@ def order_lines(data: dict) -> list[dict]:
                 "product_code": item.get("codigo") or None,
                 "sunat_product_code": item.get("codigo_producto_sunat") or None,
                 "sunat_product_scheme": None,
-                "dispatched_qty": 0.0,
+                "dispatched_qty": Decimal("0"),
             }
         )
     return lines
@@ -112,14 +135,14 @@ def document_view(data: dict) -> dict:
     for line in lines:
         mapped = {
             "description": line["description"],
-            "quantity": float(line["quantity"]),
-            "unit_value": float(line["unit_value"]),
-            "discount": float(line["discount_amount"]),
-            "subtotal": float(line["subtotal"]),
-            "igv": float(line["tax_amount"]),
-            "tax_rate": float(line["tax_rate"]),
+            "quantity": line["quantity"],
+            "unit_value": line["unit_value"],
+            "discount": line["discount_amount"],
+            "subtotal": line["subtotal"],
+            "igv": line["tax_amount"],
+            "tax_rate": line["tax_rate"],
             "tax_affectation_code": line["tax_affectation_code"],
-            "total": float(line["line_total"]),
+            "total": line["line_total"],
         }
         optional = {
             "sku": line["product_code"],
@@ -130,6 +153,18 @@ def document_view(data: dict) -> dict:
         }
         mapped.update({key: value for key, value in optional.items() if value})
         items.append(mapped)
+    totals = {}
+    defaults = {
+        "taxable": lambda: quantize_money(sum((line["subtotal"] for line in lines), Decimal("0"))),
+        "igv": lambda: quantize_money(sum((line["tax_amount"] for line in lines), Decimal("0"))),
+        "total": lambda: quantize_money(sum((line["line_total"] for line in lines), Decimal("0"))),
+    }
+    for source_key, target_key in (
+        ("total_gravada", "taxable"),
+        ("total_igv", "igv"),
+        ("total", "total"),
+    ):
+        totals[target_key] = _num(data[source_key]) if data.get(source_key) not in (None, "") else defaults[target_key]()
     return {
         "document": {
             "type": "invoice" if kind == 1 else "boleta",
@@ -140,16 +175,12 @@ def document_view(data: dict) -> dict:
         },
         "customer": {
             "document_type": "6" if kind == 1 else "1",
-            "document_number": str(data.get("cliente_numero_de_documento") or ""),
+            "document_number": normalize_customer_document(data, kind),
             "legal_name": str(data.get("cliente_denominacion") or ""),
             "address": str(data.get("cliente_direccion") or ""),
         },
         "items": items,
-        "totals": {
-            "taxable": round(sum(float(line["subtotal"]) for line in lines), 2),
-            "igv": round(sum(float(line["tax_amount"]) for line in lines), 2),
-            "total": round(sum(float(line["line_total"]) for line in lines), 2),
-        },
+        "totals": totals,
     }
 
 
@@ -189,7 +220,7 @@ def _normalized_item(item: dict) -> dict:
         value = item.get(key)
         if value in (None, ""):
             continue
-        normalized[key] = float(value) if isinstance(value, (int, float)) else value
+        normalized[key] = _canonical_number(value)
     return normalized
 
 
@@ -210,7 +241,7 @@ def normalized_view(view: dict | None) -> dict | None:
         },
         "items": [_normalized_item(item) for item in view.get("items") or []],
         "totals": {
-            key: (float(totals[key]) if isinstance(totals.get(key), (int, float)) else totals.get(key))
+            key: _canonical_number(totals.get(key))
             for key in ("taxable", "igv", "total")
         },
     }
@@ -326,7 +357,7 @@ def create_order_from_nubefact(
         document_type=document_type,
         customer_name=str(data.get("cliente_denominacion") or ""),
         customer_document_type=_customer_document_type(data),
-        customer_document_number=str(data.get("cliente_numero_de_documento") or ""),
+        customer_document_number=normalize_customer_document(data, int(data.get("tipo_de_comprobante") or 0)),
         customer_address=str(data.get("cliente_direccion") or ""),
         status="CONFIRMED",
         order_date=_issue_date(data["fecha_de_emision"]),

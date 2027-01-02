@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+from decimal import Decimal
 
 import httpx
 
@@ -24,6 +25,27 @@ class AdapterUnavailableError(RuntimeError):
     """The HTTP adapter could not be reached or returned an invalid answer."""
 
 
+def _contains_decimal(value) -> bool:
+    if isinstance(value, Decimal):
+        return True
+    if isinstance(value, dict):
+        return any(_contains_decimal(item) for item in value.values())
+    if isinstance(value, (list, tuple)):
+        return any(_contains_decimal(item) for item in value)
+    return False
+
+
+def _json_payload(payload: dict) -> dict:
+    if not _contains_decimal(payload):
+        return {"json": payload}
+    from .sales_mapper import dumps
+
+    return {
+        "content": dumps(payload).encode("utf-8"),
+        "headers": {"Content-Type": "application/json"},
+    }
+
+
 def emit_document(payload: dict) -> dict:
     """Call the adapter once and classify transport failures conservatively."""
     payload_with_auto = {**payload, "auto_execute": True}
@@ -31,7 +53,7 @@ def emit_document(payload: dict) -> dict:
     try:
         response = httpx.post(
             f"{ADAPTER_URL}/documents/emit",
-            json=payload_with_auto,
+            **_json_payload(payload_with_auto),
             timeout=90.0,
         )
         response.raise_for_status()
@@ -70,7 +92,9 @@ def send_signed_document(payload: dict, xml_base64: str, xml_signed_hash: str) -
     """Send already signed bytes. This emitting operation never falls back to CLI."""
     body = {**payload, "xml_base64": xml_base64, "xml_signed_hash": xml_signed_hash}
     try:
-        response = httpx.post(f"{ADAPTER_URL}/documents/send-signed", json=body, timeout=90.0)
+        response = httpx.post(
+            f"{ADAPTER_URL}/documents/send-signed", **_json_payload(body), timeout=90.0
+        )
         response.raise_for_status()
         return response.json()
     except (httpx.ConnectTimeout, httpx.ConnectError, httpx.PoolTimeout) as exc:
@@ -117,7 +141,9 @@ def _adapter_error_detail(exc: Exception) -> str:
 def _call_adapter(path: str, payload: dict, timeout: float = 90.0) -> dict:
     """Call the adapter over HTTP; never fall back to a local PHP CLI."""
     try:
-        response = httpx.post(f"{ADAPTER_URL}{path}", json=payload, timeout=timeout)
+        response = httpx.post(
+            f"{ADAPTER_URL}{path}", **_json_payload(payload), timeout=timeout
+        )
         response.raise_for_status()
         return response.json()
     except Exception as exc:

@@ -169,6 +169,29 @@ final class EmitDocumentGreenterMapperTest extends TestCase
         self::assertSame(0.0, $invoice->getTotalImpuestos());
     }
 
+
+    public function testIncoherentTotalsAndItemAmountsArePreserved(): void
+    {
+        $payload = $this->validPayload();
+        $payload['document']['type'] = 'boleta';
+        $payload['document']['serie'] = 'B001';
+        $payload['customer']['document_type'] = '1';
+        $payload['customer']['document_number'] = '00000000';
+        $payload['customer']['legal_name'] = 'PUBLICO GENERAL';
+        $payload['items'][0]['total'] = 117.99;
+        $payload['totals'] = ['taxable' => 100, 'igv' => 18, 'total' => 117.99];
+
+        $request = (new EmitDocumentRequestMapper())->fromPayload($payload);
+        $invoice = (new EmitDocumentGreenterMapper())->toInvoice($request);
+
+        self::assertSame('00000000', $invoice->getClient()->getNumDoc());
+        self::assertSame(100.0, $invoice->getMtoOperGravadas());
+        self::assertSame(18.0, $invoice->getMtoIGV());
+        self::assertSame(117.99, $invoice->getSubTotal());
+        self::assertSame(117.99, $invoice->getMtoImpVenta());
+        self::assertSame(117.99, $invoice->getDetails()[0]->getMtoPrecioUnitario());
+    }
+
     /**
      * @return array<string, mixed>
      */

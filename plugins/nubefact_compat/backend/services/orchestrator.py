@@ -20,6 +20,7 @@ from plugins.nubefact_compat.backend.services.contract import (
     ContractError,
     canonical,
     digest,
+    dumps,
 )
 from plugins.nubefact_compat.backend.services.note_bridge import (
     consult_note,
@@ -97,8 +98,10 @@ def _ensure_persisted_emission(db: Session, integration, data: dict, emission):
 
     order = create_order_from_nubefact(db, integration, data)
     if not payload:
-        payload = json.dumps({
-            **sales_mapper.map_order_to_adapter_payload(db, order=order),
+        mapped = sales_mapper.map_order_to_adapter_payload(db, order=order)
+        mapped = mapper.apply_declared_amounts(mapped, data)
+        payload = dumps({
+            **mapped,
             "environment": str(integration.environment).upper(),
         })
     failed = FiscalEmission(
@@ -133,10 +136,12 @@ def _emit_document(db: Session, integration, data: dict) -> dict:
             return _emission_response(data, emission)
 
         order = create_order_from_nubefact(db, integration, data)
-        from plugins.ventas.facturacion.backend.services import emissions
+        from plugins.ventas.facturacion.backend.services import emissions, sales_mapper
 
+        payload = sales_mapper.map_order_to_adapter_payload(db, order=order)
+        payload = mapper.apply_declared_amounts(payload, data)
         emission = emissions.emit_order(
-            db, tenant_id=integration.tenant_id, order_id=order.id
+            db, tenant_id=integration.tenant_id, order_id=order.id, payload=payload
         )
         emission = _ensure_persisted_emission(db, integration, data, emission)
         return _emission_response(data, emission)
@@ -475,7 +480,7 @@ def _execute_legacy_locked(db: Session, integration, data: dict) -> dict:
             canonical_series=data["serie"],
             canonical_number=int(data["numero"]),
             payload_hash=request_hash,
-            response_json=json.dumps(result, ensure_ascii=False),
+            response_json=dumps(result, ensure_ascii=False),
         ))
     return result
 

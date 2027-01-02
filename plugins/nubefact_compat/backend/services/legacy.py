@@ -32,12 +32,20 @@ def _boolean(value: object, field: str, error_type: type[ValueError]) -> bool:
 
 def _number(value: object, field: str, error_type: type[ValueError]):
     if value in (None, ""):
-        return 0
+        return Decimal("0")
     if not isinstance(value, str):
-        return value
+        if isinstance(value, bool):
+            raise error_type(f"{field} debe ser numérico")
+        try:
+            number = value if isinstance(value, Decimal) else Decimal(str(value))
+        except (InvalidOperation, TypeError, ValueError) as exc:
+            raise error_type(f"{field} debe ser numérico") from exc
+        if not number.is_finite():
+            raise error_type(f"{field} debe ser numérico")
+        return number
     raw = value.strip().replace(" ", "")
     if not raw:
-        return 0
+        return Decimal("0")
     # Legacy clients use a decimal comma.  When both separators are present,
     # the last one is the decimal separator and the other is a thousands mark.
     if "," in raw and "." in raw:
@@ -51,7 +59,9 @@ def _number(value: object, field: str, error_type: type[ValueError]):
         number = Decimal(raw)
     except InvalidOperation as exc:
         raise error_type(f"{field} debe ser numérico") from exc
-    return int(number) if number == number.to_integral() else float(number)
+    if not number.is_finite():
+        raise error_type(f"{field} debe ser numérico")
+    return number
 
 
 def normalize_payload(

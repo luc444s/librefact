@@ -6,8 +6,6 @@ namespace Librefact\GreenterAdapter\Validation;
 
 final class EmitDocumentPayloadValidator
 {
-    private const TOLERANCE = 0.01;
-
     /**
      * @param array<string, mixed> $payload
      * @return array<int, array{field:string, message:string}>
@@ -279,18 +277,6 @@ final class EmitDocumentPayloadValidator
                 $this->requiredNumber($item, $field . '.discount', 0.0, true, $errors);
             }
 
-            if (
-                $this->isNumber($item['quantity'] ?? null)
-                && $this->isNumber($item['unit_value'] ?? null)
-                && $this->isNumber($item['igv'] ?? null)
-                && $this->isNumber($item['total'] ?? null)
-            ) {
-                $discount = (float) ($item['discount'] ?? 0.0);
-                $expected = ((float) $item['unit_value'] * (float) $item['quantity']) - $discount + (float) $item['igv'];
-                if (!$this->matches((float) $item['total'], $expected)) {
-                    $this->addError($errors, $field . '.total', $field . '.total must equal unit_value * quantity - discount + igv');
-                }
-            }
         }
     }
 
@@ -307,21 +293,9 @@ final class EmitDocumentPayloadValidator
 
         $this->requiredNumber($totals, 'totals.taxable', 0.0, true, $errors);
         $this->requiredNumber($totals, 'totals.igv', 0.0, true, $errors);
-        // Catálogo 09 codes 03 (descriptive) and 13 (payment terms) carry a
-        // zero monetary total by contract.
-        $allowZeroTotal = (($payload['document']['type'] ?? '') === 'credit_note');
-        $this->requiredNumber($totals, 'totals.total', 0.0, $allowZeroTotal, $errors);
-
-        if (
-            $this->isNumber($totals['taxable'] ?? null)
-            && $this->isNumber($totals['igv'] ?? null)
-            && $this->isNumber($totals['total'] ?? null)
-        ) {
-            $expected = (float) $totals['taxable'] + (float) $totals['igv'];
-            if (!$this->matches((float) $totals['total'], $expected)) {
-                $this->addError($errors, 'totals.total', 'totals.total must equal totals.taxable + totals.igv');
-            }
-        }
+        // Free operations and catalog 09 descriptive/payment-terms notes carry
+        // a zero monetary total by contract.
+        $this->requiredNumber($totals, 'totals.total', 0.0, true, $errors);
     }
 
     private function lastSegment(string $field): string
@@ -334,11 +308,6 @@ final class EmitDocumentPayloadValidator
     private function isNumber($value): bool
     {
         return is_int($value) || is_float($value);
-    }
-
-    private function matches(float $actual, float $expected): bool
-    {
-        return abs($actual - $expected) <= self::TOLERANCE;
     }
 
     private function formatNumber(float $number): string

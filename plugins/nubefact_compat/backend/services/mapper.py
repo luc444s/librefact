@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import os
+from decimal import Decimal
 
-from .contract import ContractError
+from .contract import ContractError, as_decimal, normalize_customer_document
 from .dates import parse_date
 
 DOC_TYPES = {1: "invoice", 2: "boleta", 3: "credit_note", 4: "debit_note"}
@@ -28,6 +29,12 @@ def _number(value, name: str, default=0.0) -> float:
         raise ContractError(f"{name} debe ser numérico") from exc
 
 
+def _adapter_number(value, name: str, default: str = "0") -> Decimal:
+    if value in (None, ""):
+        return Decimal(default)
+    return as_decimal(value, field=name)
+
+
 def to_adapter(data: dict, issuer_ruc: str) -> dict:
     kind = data["tipo_de_comprobante"]
     if kind not in DOC_TYPES:
@@ -35,20 +42,25 @@ def to_adapter(data: dict, issuer_ruc: str) -> dict:
     customer_type = CUSTOMER_TYPES.get(int(data.get("cliente_tipo_de_documento", 0)))
     if customer_type is None:
         raise ContractError("Tipo de documento del cliente no soportado por SUNAT")
+    tax_rate = _adapter_number(data.get("porcentaje_de_igv"), "porcentaje_de_igv", "18")
     items = []
     for index, item in enumerate(data.get("items") or []):
         if not isinstance(item, dict):
             raise ContractError(f"items[{index}] debe ser un objeto")
+        try:
+            affectation = TAX_CODES.get(int(item.get("tipo_de_igv", 1)), "10")
+        except (TypeError, ValueError):
+            affectation = "10"
         items.append({
             "description": str(item.get("descripcion") or ""),
-            "quantity": _number(item.get("cantidad"), "cantidad"),
-            "unit_value": _number(item.get("valor_unitario"), "valor_unitario"),
-            "discount": _number(item.get("descuento"), "descuento"),
-            "subtotal": _number(item.get("subtotal"), "subtotal"),
-            "igv": _number(item.get("igv"), "igv"),
-            "tax_rate": _number(data.get("porcentaje_de_igv"), "porcentaje_de_igv", 18),
-            "tax_affectation_code": TAX_CODES.get(int(item.get("tipo_de_igv", 1)), "10"),
-            "total": _number(item.get("total"), "total"),
+            "quantity": _adapter_number(item.get("cantidad"), "cantidad"),
+            "unit_value": _adapter_number(item.get("valor_unitario"), "valor_unitario"),
+            "discount": _adapter_number(item.get("descuento"), "descuento"),
+            "subtotal": _adapter_number(item.get("subtotal"), "subtotal"),
+            "igv": _adapter_number(item.get("igv"), "igv"),
+            "tax_rate": tax_rate,
+            "tax_affectation_code": affectation,
+            "total": _adapter_number(item.get("total"), "total"),
             "unit_code": str(item.get("unidad_de_medida") or "NIU"),
             "sku": str(item.get("codigo") or ""),
             **({"product_code": str(item["codigo_producto_sunat"])} if item.get("codigo_producto_sunat") else {}),
@@ -63,11 +75,11 @@ def to_adapter(data: dict, issuer_ruc: str) -> dict:
         "issuer": {"ruc": issuer_ruc, "legal_name": os.getenv("LIBREFACT_SUNAT_ISSUER_LEGAL_NAME", "LIBREFACT BETA TEST"),
                    "address": {"cod_local": os.getenv("LIBREFACT_SUNAT_ISSUER_COD_LOCAL", "0000"),
                                "direccion": os.getenv("LIBREFACT_SUNAT_ISSUER_DIRECCION", "Sin direccion"), "codigo_pais": "PE"}},
-        "customer": {"document_type": customer_type, "document_number": str(data.get("cliente_numero_de_documento") or ""),
+        "customer": {"document_type": customer_type, "document_number": normalize_customer_document(data, kind),
                      "legal_name": str(data.get("cliente_denominacion") or ""), "address": str(data.get("cliente_direccion") or "")},
         "items": items,
-        "totals": {"taxable": _number(data.get("total_gravada"), "total_gravada"),
-                   "igv": _number(data.get("total_igv"), "total_igv"), "total": _number(data.get("total"), "total")},
+        "totals": {"taxable": _adapter_number(data.get("total_gravada"), "total_gravada"),
+                   "igv": _adapter_number(data.get("total_igv"), "total_igv"), "total": _adapter_number(data.get("total"), "total")},
     }
     if kind in (3, 4):
         affected = str(data.get("documento_que_se_modifica_tipo") or "").zfill(2)
@@ -76,6 +88,43 @@ def to_adapter(data: dict, issuer_ruc: str) -> dict:
                                 "reason_code": str(data.get("tipo_de_nota_de_credito") or data.get("tipo_de_nota_de_debito") or "01"),
                                 "reason": str(data.get("observaciones") or "CORRECCION")}
     return payload
+
+
+def apply_declared_amounts(payload: dict, data: dict) -> dict:
+    """Overlay externally declared amounts onto an adapter payload verbatim."""
+    result = dict(payload)
+    declared_items = data.get("items") or []
+    items = []
+    for index, mapped in enumerate(payload.get("items") or []):
+        item = dict(mapped)
+        source = declared_items[index] if index < len(declared_items) and isinstance(declared_items[index], dict) else None
+        if source is not None:
+            for source_key, target_key in (
+                ("cantidad", "quantity"),
+                ("valor_unitario", "unit_value"),
+                ("descuento", "discount"),
+                ("subtotal", "subtotal"),
+                ("igv", "igv"),
+                ("total", "total"),
+            ):
+                if source.get(source_key) not in (None, ""):
+                    item[target_key] = _adapter_number(source.get(source_key), source_key)
+        items.append(item)
+    result["items"] = items
+    totals = dict(payload.get("totals") or {})
+    for source_key, target_key in (
+        ("total_gravada", "taxable"),
+        ("total_igv", "igv"),
+        ("total", "total"),
+    ):
+        if data.get(source_key) not in (None, ""):
+            totals[target_key] = _adapter_number(data.get(source_key), source_key)
+    result["totals"] = totals
+    customer = dict(payload.get("customer") or {})
+    if data.get("cliente_numero_de_documento") not in (None, ""):
+        customer["document_number"] = normalize_customer_document(data, int(data.get("tipo_de_comprobante") or 0))
+    result["customer"] = customer
+    return result
 
 
 def _date(value: object, name: str) -> str:

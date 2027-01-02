@@ -115,23 +115,47 @@ final class EmitDocumentPayloadValidationTest extends TestCase
             return $payload;
         }, 'items[0].description'];
 
-        yield 'invalid item arithmetic' => [function (array $payload): array {
-            $payload['items'][0]['total'] = 117;
-
-            return $payload;
-        }, 'items[0].total'];
-
         yield 'missing totals.total' => [function (array $payload): array {
             unset($payload['totals']['total']);
 
             return $payload;
         }, 'totals.total'];
 
-        yield 'invalid totals arithmetic' => [function (array $payload): array {
-            $payload['totals']['total'] = 117;
+        yield 'negative totals.total' => [function (array $payload): array {
+            $payload['totals']['total'] = -1;
 
             return $payload;
         }, 'totals.total'];
+    }
+
+    public function testArithmeticallyIncoherentAmountsAreAcceptedAndPreserved(): void
+    {
+        $payload = $this->validPayload();
+        $payload['items'][0]['total'] = 117;
+        $payload['totals']['total'] = 117;
+
+        $response = (new EmitDocumentEndpoint())->handle('POST', '/documents/emit', $payload);
+
+        self::assertSame(202, $response['status_code']);
+        self::assertSame([], $response['body']['errors']);
+    }
+
+    public function testZeroTotalIsAccepted(): void
+    {
+        $payload = $this->validPayload();
+        $payload['document']['type'] = 'boleta';
+        $payload['document']['serie'] = 'B001';
+        $payload['customer']['document_type'] = '1';
+        $payload['customer']['document_number'] = '00000000';
+        $payload['items'][0]['unit_value'] = 0;
+        $payload['items'][0]['igv'] = 0;
+        $payload['items'][0]['total'] = 0;
+        $payload['totals'] = ['taxable' => 0, 'igv' => 0, 'total' => 0];
+
+        $response = (new EmitDocumentEndpoint())->handle('POST', '/documents/emit', $payload);
+
+        self::assertSame(202, $response['status_code']);
+        self::assertSame([], $response['body']['errors']);
     }
 
     /**

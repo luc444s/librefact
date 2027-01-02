@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from plugins.nubefact_compat.backend.services import auth, orchestrator, order_bridge
-from plugins.nubefact_compat.backend.services.contract import digest, normalize
+from plugins.nubefact_compat.backend.services.contract import digest, dumps, normalize
 
 
 # Payload values are the documented JSON-manual forms (including numeric
@@ -120,7 +120,7 @@ def _emission(data, *, status="ACCEPTED", payload=None):
         document_number=1,
         status=status,
         environment="BETA",
-        request_payload=json.dumps(payload or order_bridge.document_view(data)),
+        request_payload=dumps(payload or order_bridge.document_view(data)),
         cdr_zip_base64=None,
         cdr_response_code="0" if status == "ACCEPTED" else None,
         cdr_description="ACEPTADO" if status == "ACCEPTED" else None,

@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 import pytest
 
 from plugins.nubefact_compat.backend.services.contract import ContractError, normalize
@@ -21,7 +23,7 @@ def test_maps_nubefact_invoice_without_sales_dependency(monkeypatch):
     assert mapped["document"] == {"type": "invoice", "serie": "F001", "number": 91, "currency": "PEN", "issue_date": "2026-12-04"}
     assert mapped["issuer"]["ruc"] == "20000000001"
     assert mapped["items"][0]["tax_affectation_code"] == "10"
-    assert mapped["totals"] == {"taxable": 1.0, "igv": .18, "total": 1.18}
+    assert mapped["totals"] == {"taxable": Decimal("1"), "igv": Decimal(".18"), "total": Decimal("1.18")}
 
 
 def test_invoice_requires_ruc_customer():

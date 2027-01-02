@@ -34,9 +34,11 @@ final class EmitDocumentGreenterMapper
         $regularTotal = 0.0;
         $freeTaxable = 0.0;
         $freeIgv = 0.0;
+        $hasFree = false;
 
         foreach ($request->items as $item) {
             if ($this->isFree($item)) {
+                $hasFree = true;
                 $freeTaxable += $item->subtotal;
                 $freeIgv += $this->effectiveIgv($item);
                 continue;
@@ -46,9 +48,17 @@ final class EmitDocumentGreenterMapper
             $regularTotal += $item->total;
         }
 
-        $regularTaxable = round($regularTaxable, 2);
-        $regularIgv = round($regularIgv, 2);
-        $regularTotal = round($regularTotal, 2);
+        if (!$hasFree) {
+            // External systems are the source of truth for declared amounts;
+            // transport them verbatim even when they are arithmetically incoherent.
+            $regularTaxable = $request->totals->taxable;
+            $regularIgv = $request->totals->igv;
+            $regularTotal = $request->totals->total;
+        } else {
+            $regularTaxable = round($regularTaxable, 2);
+            $regularIgv = round($regularIgv, 2);
+            $regularTotal = round($regularTotal, 2);
+        }
         $freeTaxable = round($freeTaxable, 2);
         $freeIgv = round($freeIgv, 2);
 
@@ -68,7 +78,7 @@ final class EmitDocumentGreenterMapper
             ->setSubTotal($regularTotal)
             ->setMtoOperGravadas($regularTaxable)
             ->setMtoIGV($regularIgv)
-            ->setTotalImpuestos(round($regularIgv + $freeIgv, 2))
+            ->setTotalImpuestos($hasFree ? round($regularIgv + $freeIgv, 2) : $regularIgv)
             ->setMtoImpVenta($regularTotal);
 
         if ($freeTaxable > 0.0 || $freeIgv > 0.0) {

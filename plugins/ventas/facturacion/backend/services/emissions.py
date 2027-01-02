@@ -8,7 +8,7 @@ import re
 import tempfile
 import zipfile
 from datetime import UTC, datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 from types import SimpleNamespace
 from xml.etree import ElementTree
@@ -57,7 +57,7 @@ def _public_lookup_fields(payload: dict) -> tuple[str | None, Decimal | None]:
             if not value.is_finite() or value < 0:
                 total_amount = None
             else:
-                total_amount = value.quantize(Decimal("0.01"))
+                total_amount = value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     except (InvalidOperation, ValueError, TypeError):
         total_amount = None
     except Exception:  # noqa: BLE001 - lookup fields must never block emission
@@ -470,7 +470,9 @@ def _validate_can_emit(db: Session, *, order: SalesOrder) -> None:
         raise ValueError("Ya existe una emisión en proceso o aceptada para este pedido")
 
 
-def emit_order(db: Session, *, tenant_id: str, order_id: str) -> FiscalEmission:
+def emit_order(
+    db: Session, *, tenant_id: str, order_id: str, payload: dict | None = None
+) -> FiscalEmission:
     order = db.scalar(
         select(SalesOrder).where(SalesOrder.id == order_id, SalesOrder.tenant_id == tenant_id)
     )
@@ -479,7 +481,9 @@ def emit_order(db: Session, *, tenant_id: str, order_id: str) -> FiscalEmission:
     _validate_can_emit(db, order=order)
 
     environment = configured_environment(db, tenant_id)
-    payload = {**sales_mapper.map_order_to_adapter_payload(db, order=order), "environment": environment}
+    if payload is None:
+        payload = sales_mapper.map_order_to_adapter_payload(db, order=order)
+    payload = {**payload, "environment": environment}
     issuer_ruc, total_amount = _public_lookup_fields(payload)
 
     emission = FiscalEmission(
@@ -494,7 +498,7 @@ def emit_order(db: Session, *, tenant_id: str, order_id: str) -> FiscalEmission:
         total_amount=total_amount,
         attempt_count=1,
         last_attempt_at=datetime.now(UTC),
-        request_payload=json.dumps(payload),
+        request_payload=sales_mapper.dumps(payload),
     )
     db.add(emission)
     db.flush()
