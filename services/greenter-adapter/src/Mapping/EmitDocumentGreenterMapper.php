@@ -102,7 +102,19 @@ final class EmitDocumentGreenterMapper
 
     private function effectiveIgv(DocumentItem $item): float
     {
-        return $this->isFree($item) && $this->isFreeExempt($item) ? 0.0 : $item->igv;
+        if (!$this->isFree($item)) {
+            return $item->igv;
+        }
+        if ($this->isFreeExempt($item)) {
+            return 0.0;
+        }
+        // SUNAT rule 3111: free taxable lines (catalog 07 codes 11-16) must
+        // carry IGV calculated on the referential base, never 0.00.
+        $igv = $item->igv;
+        if ($igv <= 0.0 && $item->taxRate > 0.0) {
+            $igv = round($item->subtotal * $item->taxRate / 100, 2);
+        }
+        return $igv;
     }
 
     private function sunatDocumentType(EmitDocumentRequest $request): string

@@ -142,6 +142,33 @@ final class EmitDocumentGreenterMapperTest extends TestCase
         self::assertSame(0.47, $invoice->getMtoIGVGratuitas());
     }
 
+    public function testFreeTaxableItemWithZeroIgvGetsIgvForSunat(): void
+    {
+        $payload = $this->validPayload();
+        $payload['items'][0] = [
+            'description' => 'Palta gratuita',
+            'quantity' => 1,
+            'unit_value' => 2.6,
+            'igv' => 0,
+            'tax_rate' => 18,
+            'total' => 2.6,
+            'tax_affectation_code' => '14',
+        ];
+        $payload['totals'] = ['taxable' => 2.6, 'igv' => 0, 'total' => 2.6];
+
+        $request = (new EmitDocumentRequestMapper())->fromPayload($payload);
+        $invoice = (new EmitDocumentGreenterMapper())->toInvoice($request);
+        $detail = $invoice->getDetails()[0];
+
+        self::assertSame(0.0, $detail->getMtoValorUnitario());
+        self::assertSame(2.6, $detail->getMtoValorGratuito());
+        self::assertSame(0.47, $detail->getIgv());
+        self::assertSame(0.47, $detail->getTotalImpuestos());
+        self::assertSame(2.6, $invoice->getMtoOperGratuitas());
+        self::assertSame(0.47, $invoice->getMtoIGVGratuitas());
+        self::assertSame(0.47, $invoice->getTotalImpuestos());
+    }
+
     public function testFreeExemptItemHasZeroIgv(): void
     {
         $payload = $this->validPayload();
