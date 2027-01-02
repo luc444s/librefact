@@ -28,6 +28,12 @@ pub struct SweepResponse {
     pub enqueued: u64,
 }
 
+#[derive(Clone, Debug, Deserialize)]
+pub struct RetryPreTransportResponse {
+    pub retried: u64,
+    pub failed: u64,
+}
+
 #[derive(Debug, Error)]
 pub enum ClientError {
     #[error("fallo de transporte hacia la API interna: {0}")]
@@ -118,6 +124,30 @@ impl WorkerClient {
         }
         serde_json::from_str(&body).map_err(|_| ClientError::InvalidOutcome(body))
     }
+
+    pub async fn retry_pre_transport(
+        &self,
+    ) -> Result<RetryPreTransportResponse, ClientError> {
+        let url = format!(
+            "{}/internal/fiscal-jobs/retry-pre-transport",
+            self.base_url
+        );
+        let response = self
+            .http
+            .post(url)
+            .header("X-Fiscal-Worker-Token", &self.worker_token)
+            .send()
+            .await?;
+        let status = response.status();
+        let body = response.text().await?;
+        if !status.is_success() {
+            return Err(ClientError::Http {
+                status: status.as_u16(),
+                body: sanitize_body(&body),
+            });
+        }
+        serde_json::from_str(&body).map_err(|_| ClientError::InvalidOutcome(body))
+    }
 }
 
 fn sanitize_body(body: &str) -> String {
@@ -155,5 +185,21 @@ mod tests {
         let parsed: Result<ExecuteResponse, _> =
             serde_json::from_str(r#"{"job_id":"j","outcome":"emitted"}"#);
         assert!(parsed.is_err());
+    }
+
+    #[test]
+    fn parses_retry_pre_transport_response() {
+        let parsed: RetryPreTransportResponse =
+            serde_json::from_str(r#"{"retried":3,"failed":1}"#).unwrap();
+        assert_eq!(parsed.retried, 3);
+        assert_eq!(parsed.failed, 1);
+
+        let parsed: RetryPreTransportResponse =
+            serde_json::from_str(r#"{"retried":0,"failed":0}"#).unwrap();
+        assert_eq!(parsed.retried, 0);
+        assert_eq!(parsed.failed, 0);
+
+        let invalid: Result<RetryPreTransportResponse, _> = serde_json::from_str(r#"{"retried":1}"#);
+        assert!(invalid.is_err());
     }
 }

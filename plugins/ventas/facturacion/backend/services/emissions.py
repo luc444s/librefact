@@ -13,7 +13,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from xml.etree import ElementTree
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from plugins.ventas.backend.models import SalesOrder
@@ -30,6 +30,11 @@ from plugins.ventas.facturacion.backend.services import (
 
 EMITABLE_STATUSES = ("CONFIRMED", "PARTIAL", "DISPATCHED")
 EMITABLE_DOC_TYPES = ("FACTURA", "BOLETA")
+PRETRANSPORT_RETRY_BATCH_ENV = "LIBREFACT_FISCAL_PRETRANSPORT_RETRY_BATCH"
+DEFAULT_PRETRANSPORT_RETRY_BATCH = 5
+MAX_PRETRANSPORT_RETRY_BATCH = 20
+_PRETRANSPORT_ERROR_MARKER = "/app/services/greenter-adapter"
+_PRETRANSPORT_ERROR_PREFIX = "No se pudo contactar al adaptador fiscal"
 _PROJECT_ROOT = Path(__file__).resolve().parents[5]
 _CDR_NOTE_FIELDS = {
     "4093": "RegistrationAddress/ID",
@@ -619,6 +624,65 @@ def reconcile_emission(db: Session, *, tenant_id: str, emission_id: str) -> Fisc
     _notify_change(db, emission)
     db.flush()
     return emission
+
+
+def pretransport_retry_batch_size() -> int:
+    raw = os.getenv(PRETRANSPORT_RETRY_BATCH_ENV)
+    try:
+        value = int(raw) if raw is not None else DEFAULT_PRETRANSPORT_RETRY_BATCH
+    except ValueError:
+        return DEFAULT_PRETRANSPORT_RETRY_BATCH
+    return max(1, min(value, MAX_PRETRANSPORT_RETRY_BATCH))
+
+
+def _pretransport_retry_candidates_statement(*, limit: int):
+    return (
+        select(FiscalEmission)
+        .where(
+            FiscalEmission.status == "ERROR",
+            FiscalEmission.document_type.in_(EMITABLE_DOC_TYPES),
+            FiscalEmission.attempt_count == 1,
+            FiscalEmission.cdr_zip_path.is_(None),
+            FiscalEmission.cdr_response_code.is_(None),
+            FiscalEmission.sunat_error_message.is_not(None),
+            or_(
+                FiscalEmission.sunat_error_message.like(
+                    f"%{_PRETRANSPORT_ERROR_MARKER}%"
+                ),
+                FiscalEmission.sunat_error_message.like(
+                    f"{_PRETRANSPORT_ERROR_PREFIX}%"
+                ),
+            ),
+        )
+        .order_by(FiscalEmission.updated_at, FiscalEmission.created_at)
+        .limit(limit)
+        .with_for_update(skip_locked=True)
+    )
+
+
+def retry_pre_transport_batch(db: Session, *, limit: int | None = None) -> dict[str, int]:
+    """Retry ERROR emissions that failed before reaching SUNAT transport."""
+    batch = pretransport_retry_batch_size() if limit is None else limit
+    if batch < 1:
+        return {"retried": 0, "failed": 0}
+
+    candidates = [
+        (emission.id, emission.tenant_id)
+        for emission in db.scalars(
+            _pretransport_retry_candidates_statement(limit=batch)
+        )
+    ]
+    retried = 0
+    failed = 0
+    for emission_id, tenant_id in candidates:
+        try:
+            retry_emission(db, tenant_id=tenant_id, emission_id=emission_id)
+            db.commit()
+            retried += 1
+        except Exception:  # noqa: BLE001 - one failure must not stop the batch
+            db.rollback()
+            failed += 1
+    return {"retried": retried, "failed": failed}
 
 
 def get_emission(db: Session, *, tenant_id: str, emission_id: str) -> FiscalEmission | None:

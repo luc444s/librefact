@@ -491,15 +491,31 @@ async fn sweeper_loop(client: WorkerClient, interval_seconds: u64, mut shutdown:
         tokio::select! {
             _ = shutdown.wait() => break,
             _ = interval.tick() => {
-                match client.sweep().await {
-                    Ok(response) if response.enqueued > 0 => {
-                        info!(enqueued = response.enqueued, "gre_sweeper_enqueued_jobs");
-                    }
-                    Ok(_) => {}
-                    Err(error) => warn!(error = %error, "gre_sweeper_failed"),
-                }
+                sweeper_tick(&client).await;
             }
         }
+    }
+}
+
+async fn sweeper_tick(client: &WorkerClient) {
+    match client.sweep().await {
+        Ok(response) if response.enqueued > 0 => {
+            info!(enqueued = response.enqueued, "gre_sweeper_enqueued_jobs");
+        }
+        Ok(_) => {}
+        Err(error) => warn!(error = %error, "gre_sweeper_failed"),
+    }
+    match client.retry_pre_transport().await {
+        Ok(response) => {
+            if response.retried > 0 || response.failed > 0 {
+                info!(
+                    retried = response.retried,
+                    failed = response.failed,
+                    "fiscal_pretransport_retried"
+                );
+            }
+        }
+        Err(error) => warn!(error = %error, "fiscal_pretransport_retry_failed"),
     }
 }
 
@@ -560,5 +576,55 @@ mod tests {
         let mut rng = StdRng::seed_from_u64(7);
         let delay = with_jitter(exponential_delay(3, 60), &mut rng, 0.2);
         assert!((16..=24).contains(&delay));
+    }
+
+    #[tokio::test]
+    async fn sweeper_tick_calls_pretransport_after_sweep_and_tolerates_http_error() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock api");
+        let address = listener.local_addr().expect("mock api address");
+        let server = std::thread::spawn(move || {
+            let mut requests = Vec::new();
+            for response in [
+                (200, r#"{"enqueued":0}"#),
+                (503, r#"{"detail":{"code":"FISCAL_WORKER_TOKEN_NOT_CONFIGURED"}}"#),
+            ] {
+                let (mut stream, _) = listener.accept().expect("accept request");
+                let mut buffer = [0u8; 4096];
+                let read = stream.read(&mut buffer).unwrap_or(0);
+                requests.push(String::from_utf8_lossy(&buffer[..read]).to_string());
+                let body = response.1;
+                write!(
+                    stream,
+                    "HTTP/1.1 {} Test\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    response.0,
+                    body.len(),
+                    body
+                )
+                .expect("write mock response");
+            }
+            requests
+        });
+
+        let client = WorkerClient::new(
+            &format!("http://{address}"),
+            "worker-secret",
+            "instance-1",
+            Duration::from_secs(2),
+        )
+        .expect("worker client");
+        sweeper_tick(&client).await;
+
+        let requests = server.join().expect("mock server thread");
+        assert_eq!(requests.len(), 2);
+        assert!(requests[0].starts_with("POST /internal/fiscal-jobs/sweep "));
+        assert!(requests[1].starts_with("POST /internal/fiscal-jobs/retry-pre-transport "));
+        assert!(requests
+            .iter()
+            .all(|request| request
+                .to_lowercase()
+                .contains("x-fiscal-worker-token: worker-secret")));
     }
 }

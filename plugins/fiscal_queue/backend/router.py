@@ -11,6 +11,7 @@ from systutor.api.deps import get_db_session
 from systutor.kernel.auth.dependencies import get_current_tenant_context, require_permission
 
 from plugins.fiscal_queue.backend.services import executor, operations, queue, sweeper
+from plugins.ventas.facturacion.backend.services import emissions
 
 router = APIRouter(prefix="/internal", tags=["fiscal-queue-internal"])
 admin_router = APIRouter(prefix="/jobs", tags=["fiscal-queue-admin"])
@@ -26,6 +27,11 @@ class ExecuteResponse(BaseModel):
 
 class SweepResponse(BaseModel):
     enqueued: int = Field(ge=0)
+
+
+class RetryPreTransportResponse(BaseModel):
+    retried: int = Field(ge=0)
+    failed: int = Field(ge=0)
 
 
 class HumanAction(BaseModel):
@@ -94,6 +100,19 @@ def sweep_gre_jobs(
     enqueued = sweeper.enqueue_missing_jobs(db)
     db.commit()
     return SweepResponse(enqueued=enqueued)
+
+
+@router.post(
+    "/fiscal-jobs/retry-pre-transport",
+    response_model=RetryPreTransportResponse,
+)
+def retry_pre_transport_emissions(
+    worker_token: str | None = Header(default=None, alias="X-Fiscal-Worker-Token"),
+    db: Session = Depends(get_db_session),
+) -> RetryPreTransportResponse:
+    _require_worker_token(worker_token)
+    result = emissions.retry_pre_transport_batch(db)
+    return RetryPreTransportResponse(**result)
 
 
 @admin_router.get("", dependencies=[Depends(require_permission("fiscal_queue.jobs.manage"))])
