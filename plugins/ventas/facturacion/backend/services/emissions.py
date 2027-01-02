@@ -532,6 +532,14 @@ def retry_emission(db: Session, *, tenant_id: str, emission_id: str) -> FiscalEm
     )
     if emission is None:
         raise ValueError("Emisión no encontrada")
+    legacy_cdr_code = str(getattr(emission, "cdr_response_code", "") or "").strip()
+    if (
+        emission.status == "ACCEPTED"
+        and legacy_cdr_code.isdigit()
+        and legacy_cdr_code != "0"
+    ):
+        # Legacy adapter responses stored rejected CDRs as ACCEPTED.
+        emission.status = "REJECTED"
     if emission.status not in ("ERROR", "REJECTED"):
         raise ValueError(f"No se puede reintentar una emisión en estado {emission.status}")
 

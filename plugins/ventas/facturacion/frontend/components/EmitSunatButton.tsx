@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "../../../../../apps/web/src/lib/rea
 import { useState } from "react";
 import { Button } from "@systutor/shell/ui/button";
 import { emitSunatOrder, retryEmission, listOrderEmissions } from "../api";
-import { FiscalStatusBadge } from "./FiscalStatusBadge";
+import { FiscalStatusBadge, resolveEmissionStatus } from "./FiscalStatusBadge";
 import type { FiscalEmission } from "../api";
 import type { SalesDocumentType } from "../../../types";
 
@@ -38,11 +38,12 @@ export function EmitSunatButton({ orderId, documentType, latestEmission }: EmitS
 
   if (documentType === "NOTA_VENTA") return null;
 
-  const isAccepted = latestEmission?.status === "ACCEPTED";
-  const isRejected = latestEmission?.status === "REJECTED";
-  const isError = latestEmission?.status === "ERROR";
-  const isSending = latestEmission?.status === "SENDING";
-  const isPending = latestEmission?.status === "PENDING";
+  const effectiveStatus = latestEmission ? resolveEmissionStatus(latestEmission) : null;
+  const isAccepted = effectiveStatus === "ACCEPTED";
+  const isRejected = effectiveStatus === "REJECTED";
+  const isError = effectiveStatus === "ERROR";
+  const isSending = effectiveStatus === "SENDING";
+  const isPending = effectiveStatus === "PENDING";
 
   if (isAccepted) {
     return <FiscalStatusBadge status="ACCEPTED" />;
@@ -52,8 +53,10 @@ export function EmitSunatButton({ orderId, documentType, latestEmission }: EmitS
     return (
       <div className="flex flex-col gap-1">
         <FiscalStatusBadge status="REJECTED" />
-        {latestEmission?.sunat_error_message && (
-          <p className="text-xs text-destructive">{latestEmission.sunat_error_message}</p>
+        {(latestEmission?.sunat_error_message || latestEmission?.cdr_description) && (
+          <p className="text-xs text-destructive">
+            {latestEmission?.sunat_error_message || latestEmission?.cdr_description}
+          </p>
         )}
         <Button
           type="button"

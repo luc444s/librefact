@@ -7,7 +7,7 @@ import { CreditNoteSection } from "./CreditNoteSection";
 import { DebitNoteSection } from "./DebitNoteSection";
 import { FiscalAnnulmentSection } from "./FiscalAnnulmentSection";
 import { FiscalDocumentPreviewDialog } from "./FiscalDocumentPreviewDialog";
-import { FiscalStatusBadge } from "./FiscalStatusBadge";
+import { FiscalStatusBadge, resolveEmissionStatus } from "./FiscalStatusBadge";
 import { FISCAL_PUBLIC_LINK_SECURITY_ATTRS, FISCAL_PUBLIC_LINK_UNAVAILABLE, publicArtifactLinks } from "../fiscalPublicLinks";
 import type { FiscalEmission } from "../api";
 
@@ -96,6 +96,10 @@ export function EmissionDetailDialog({ emission, onClose }: EmissionDetailDialog
     setIsPurgeConfirmOpen(true);
   };
 
+  const effectiveStatus = emission ? resolveEmissionStatus(emission) : null;
+  const isAcceptedEffective = effectiveStatus === "ACCEPTED" || (effectiveStatus as string) === "ACCEPTED_WITH_OBSERVATIONS";
+  const emissionErrorText = emission?.sunat_error_message || emission?.cdr_description || null;
+
   return (
     <>
       <Dialog
@@ -108,23 +112,23 @@ export function EmissionDetailDialog({ emission, onClose }: EmissionDetailDialog
         actions={emission ? (
           <div className="flex flex-wrap justify-end gap-2">
             {!fiscalAnnulment && (emission.document_type === "FACTURA" || emission.document_type === "BOLETA") &&
-            (emission.status === "ACCEPTED" || (emission.status as string) === "ACCEPTED_WITH_OBSERVATIONS") ? (
+            isAcceptedEffective ? (
               <Button type="button" variant="secondary" onClick={() => setIsCreditNoteOpen(true)}>
                 Nota de crédito
               </Button>
             ) : null}
-            {(emission.document_type === "FACTURA" || emission.document_type === "BOLETA") && (emission.status === "ACCEPTED" || (emission.status as string) === "ACCEPTED_WITH_OBSERVATIONS") ? (
+            {(emission.document_type === "FACTURA" || emission.document_type === "BOLETA") && isAcceptedEffective ? (
               <Button type="button" variant="secondary" onClick={() => setIsDebitNoteOpen(true)}>
                 Nota de débito
               </Button>
             ) : null}
             {(emission.document_type === "FACTURA" || emission.document_type === "BOLETA") &&
-            (emission.status === "ACCEPTED" || (emission.status as string) === "ACCEPTED_WITH_OBSERVATIONS") ? (
+            isAcceptedEffective ? (
               <Button type="button" variant="secondary" onClick={() => setIsAnnulmentOpen(true)}>
                 Anulación fiscal SUNAT
               </Button>
             ) : null}
-            {emission.status === "REJECTED" || emission.status === "ERROR" ? (
+            {effectiveStatus === "REJECTED" || effectiveStatus === "ERROR" ? (
               <Button
                 type="button"
                 disabled={resendMutation.isPending}
@@ -158,7 +162,7 @@ export function EmissionDetailDialog({ emission, onClose }: EmissionDetailDialog
           <div className="space-y-3 text-sm">
             <div className="flex items-center gap-2">
               <span className="font-medium">Estado:</span>
-              <FiscalStatusBadge status={emission.status} />
+              <FiscalStatusBadge status={effectiveStatus ?? emission.status} />
             </div>
             {emission.environment ? (
               <div><span className="font-medium">Ambiente:</span> {emission.environment}</div>
@@ -242,11 +246,11 @@ export function EmissionDetailDialog({ emission, onClose }: EmissionDetailDialog
             {emission.sunat_description && (
               <div><span className="font-medium">Descripción SUNAT:</span> {emission.sunat_description}</div>
             )}
-            {emission.status !== "ACCEPTED" && emission.sunat_error_code && (
+            {!isAcceptedEffective && emission.sunat_error_code && (
               <div><span className="font-medium">Error código:</span> {emission.sunat_error_code}</div>
             )}
-            {emission.status !== "ACCEPTED" && emission.sunat_error_message && (
-              <div><span className="font-medium">Error mensaje:</span> {emission.sunat_error_message}</div>
+            {!isAcceptedEffective && emissionErrorText && (
+              <div><span className="font-medium">Error mensaje:</span> {emissionErrorText}</div>
             )}
             {emission.xml_signed_hash && (
               <div><span className="font-medium">XML hash:</span> <code className="break-all text-xs">{emission.xml_signed_hash}</code></div>
@@ -260,7 +264,7 @@ export function EmissionDetailDialog({ emission, onClose }: EmissionDetailDialog
             )}
             <div><span className="font-medium">Creado:</span> {new Date(emission.created_at).toLocaleString()}</div>
             {(emission.document_type === "FACTURA" || emission.document_type === "BOLETA") &&
-            ["ACCEPTED", "ACCEPTED_WITH_OBSERVATIONS", "REJECTED"].includes(String(emission.status)) ? (
+            ["ACCEPTED", "ACCEPTED_WITH_OBSERVATIONS", "REJECTED"].includes(String(effectiveStatus)) ? (
               <section className="space-y-1 rounded-lg border border-border/60 p-3" data-testid="public-links-section">
                 <h3 className="font-medium">Enlaces públicos</h3>
                 <ul className="space-y-1">

@@ -44,22 +44,21 @@ def classify_result(result: dict[str, Any] | None) -> str:
     code = cdr_code(result)
     status = str(result.get("status") or "").lower()
     has_cdr = bool(result.get("cdr_zip_base64"))
+    # A non-zero CDR code always wins over "accepted" flags/status: Greenter's
+    # BillResult marks any received CDR as success, including rejections.
+    if code.isdigit() and code != "0" and (has_cdr or status == "rejected"):
+        return REJECTED
     if code == "0" and (
         result.get("success") is True
         or has_cdr
         or status in ("accepted", "accepted_with_observations")
     ):
         return ACCEPTED
-    if result.get("success") is True and status in (
+    if not code and result.get("success") is True and status in (
         "accepted",
         "accepted_with_observations",
     ):
         return ACCEPTED
-    # Only a numeric SUNAT CDR code can be a fiscal rejection. Transport or
-    # client error labels such as "HTTP", "Client", "TIMEOUT" or
-    # "env:Client" are technical failures and must remain UNCERTAIN.
-    if code.isdigit() and code != "0" and (has_cdr or status == "rejected"):
-        return REJECTED
     return UNCERTAIN
 
 

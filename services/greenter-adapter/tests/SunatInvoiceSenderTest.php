@@ -34,12 +34,42 @@ final class SunatInvoiceSenderTest extends TestCase
         self::assertSame(SunatEndpoints::FE_BETA, $credentials->endpoint());
 
         self::assertTrue($result->success());
+        self::assertTrue($result->isAccepted());
         self::assertSame('0', $result->cdrCode());
         self::assertSame('La Factura numero F001-1, ha sido aceptada', $result->cdrDescription());
         self::assertSame(['SUNAT beta accepted the document'], $result->cdrNotes());
         self::assertSame('fake-cdr-zip', $result->cdrZip());
         self::assertNull($result->errorCode());
         self::assertNull($result->errorMessage());
+    }
+
+    public function testBillResultWithRejectedCdrCodeIsNotAccepted(): void
+    {
+        $fakeSender = new RejectedSunatBillSender();
+        $result = (new SunatInvoiceSender($fakeSender))->sendSignedInvoice(
+            '20000000001-01-F001-2',
+            '<Invoice/>',
+            new SunatSubmissionCredentials('20000000001', 'MODDATOS', 'moddatos')
+        );
+
+        self::assertTrue($result->success());
+        self::assertFalse($result->isAccepted());
+        self::assertSame('2640', $result->cdrCode());
+    }
+}
+
+final class RejectedSunatBillSender implements SenderInterface
+{
+    public function send(?string $filename, ?string $content): ?BaseResult
+    {
+        $cdr = (new CdrResponse())
+            ->setCode('2640')
+            ->setDescription('Operacion gratuita, solo debe consignar un monto referencial');
+
+        return (new BillResult())
+            ->setSuccess(true)
+            ->setCdrResponse($cdr)
+            ->setCdrZip('fake-cdr-zip');
     }
 }
 

@@ -87,6 +87,33 @@ final class EmitDocumentXmlGeneratorTest extends TestCase
         self::assertStringContainsString('>50202306</cbc:ItemClassificationCode>', $xml);
     }
 
+    public function testFreeItemUsesZeroPriceAndReferentialPriceCodeInXml(): void
+    {
+        $payload = $this->validPayload();
+        $payload['items'][0] = [
+            'description' => 'Muestra gratuita',
+            'quantity' => 1,
+            'unit_value' => 2.6,
+            'igv' => 0.47,
+            'tax_rate' => 18,
+            'total' => 3.07,
+            'tax_affectation_code' => '15',
+        ];
+        $payload['totals'] = ['taxable' => 2.6, 'igv' => 0.47, 'total' => 3.07];
+
+        $request = (new EmitDocumentRequestMapper())->fromPayload($payload);
+        $xml = (new EmitDocumentXmlGenerator())->generate($request);
+
+        self::assertStringContainsString(
+            '<cac:Price><cbc:PriceAmount currencyID="PEN">0</cbc:PriceAmount></cac:Price>',
+            $xml
+        );
+        self::assertStringContainsString('<cbc:PriceAmount currencyID="PEN">2.6</cbc:PriceAmount>', $xml);
+        self::assertStringContainsString('<cbc:PriceTypeCode>02</cbc:PriceTypeCode>', $xml);
+        self::assertStringContainsString('<cbc:TaxExemptionReasonCode>15</cbc:TaxExemptionReasonCode>', $xml);
+        self::assertStringContainsString('<cbc:ID>9996</cbc:ID>', $xml);
+    }
+
     /**
      * @return array<string, mixed>
      */

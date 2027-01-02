@@ -219,7 +219,7 @@ final class EmitDocumentEndpoint
         }
         $responseErrors = $result->errorCode() === null ? [] : [['code' => $result->errorCode(), 'message' => $result->errorMessage() ?? '']];
         return ['status_code' => 200, 'body' => [
-            'success' => $result->success(), 'status' => $result->success() ? 'accepted' : 'rejected',
+            'success' => $result->isAccepted(), 'status' => $result->isAccepted() ? 'accepted' : 'rejected',
             'provider' => 'PE_SUNAT_GREENTER', 'document' => $this->documentIdentity($document),
             'xml_filename' => $this->xmlFilename($payload, $document), 'xml_signed_hash' => $claimedHash,
             'cdr_zip_base64' => $result->cdrZip() !== null ? base64_encode($result->cdrZip()) : null,
@@ -386,7 +386,7 @@ final class EmitDocumentEndpoint
             $xmlFilename = $this->xmlFilename($payload, $document);
             $xmlBase64 = base64_encode($signed['xml']);
 
-            if ($result->success()) {
+            if ($result->isAccepted()) {
                 return [
                     'status_code' => 200,
                     'body' => [

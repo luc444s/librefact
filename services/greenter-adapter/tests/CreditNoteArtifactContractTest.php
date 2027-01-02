@@ -202,6 +202,7 @@ final class RecordedDocumentResult
     }
 
     public function success(): bool { return $this->success; }
+    public function isAccepted(): bool { return $this->success && $this->cdrCode === '0'; }
     public function cdrCode(): ?string { return $this->cdrCode; }
     public function cdrDescription(): ?string { return $this->cdrDescription; }
     public function cdrNotes(): array { return $this->notes; }

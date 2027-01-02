@@ -53,6 +53,18 @@ def test_http_label_is_not_a_fiscal_rejection():
     assert fiscal_status.classify_result(result) == fiscal_status.UNCERTAIN
 
 
+def test_non_zero_cdr_code_beats_adapter_accepted_flags():
+    result = {
+        "success": True,
+        "status": "accepted",
+        "cdr_code": "2640",
+        "cdr_description": "Operacion gratuita, solo debe consignar un monto referencial",
+        "cdr_zip_base64": base64.b64encode(b"cdr").decode(),
+    }
+
+    assert fiscal_status.classify_result(result) == fiscal_status.REJECTED
+
+
 def test_fiscal_rejection_requires_a_cdr_with_non_zero_code():
     result = {
         "success": False,

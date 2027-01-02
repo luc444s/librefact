@@ -71,6 +71,13 @@ final class SunatInvoiceSubmissionResult
         return $this->success;
     }
 
+    public function isAccepted(): bool
+    {
+        // Greenter sets success=true whenever a CDR zip is received, even for
+        // a rejected CDR. Fiscal acceptance requires response code "0".
+        return $this->success && $this->cdrCode === '0';
+    }
+
     public function cdrCode(): ?string
     {
         return $this->cdrCode;

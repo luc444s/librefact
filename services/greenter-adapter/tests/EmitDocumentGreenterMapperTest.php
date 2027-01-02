@@ -109,6 +109,66 @@ final class EmitDocumentGreenterMapperTest extends TestCase
         self::assertSame('50202306', $detail->getCodProdSunat());
     }
 
+    public function testFreeItemUsesZeroPriceAndReferentialValue(): void
+    {
+        $payload = $this->validPayload();
+        $payload['items'][0] = [
+            'description' => 'Muestra gratuita',
+            'quantity' => 1,
+            'unit_value' => 2.6,
+            'igv' => 0.47,
+            'tax_rate' => 18,
+            'total' => 3.07,
+            'tax_affectation_code' => '15',
+        ];
+        $payload['totals'] = ['taxable' => 2.6, 'igv' => 0.47, 'total' => 3.07];
+
+        $request = (new EmitDocumentRequestMapper())->fromPayload($payload);
+        $invoice = (new EmitDocumentGreenterMapper())->toInvoice($request);
+        $detail = $invoice->getDetails()[0];
+
+        self::assertSame(0.0, $detail->getMtoValorUnitario());
+        self::assertSame(2.6, $detail->getMtoValorGratuito());
+        self::assertSame(2.6, $detail->getMtoValorVenta());
+        self::assertSame(0.47, $detail->getIgv());
+        self::assertSame('15', $detail->getTipAfeIgv());
+
+        self::assertSame(0.0, $invoice->getValorVenta());
+        self::assertSame(0.0, $invoice->getMtoOperGravadas());
+        self::assertSame(0.0, $invoice->getMtoIGV());
+        self::assertSame(0.47, $invoice->getTotalImpuestos());
+        self::assertSame(0.0, $invoice->getMtoImpVenta());
+        self::assertSame(2.6, $invoice->getMtoOperGratuitas());
+        self::assertSame(0.47, $invoice->getMtoIGVGratuitas());
+    }
+
+    public function testFreeExemptItemHasZeroIgv(): void
+    {
+        $payload = $this->validPayload();
+        $payload['items'][0] = [
+            'description' => 'Transferencia gratuita exonerada',
+            'quantity' => 1,
+            'unit_value' => 10,
+            'igv' => 1.8,
+            'tax_rate' => 18,
+            'total' => 11.8,
+            'tax_affectation_code' => '21',
+        ];
+        $payload['totals'] = ['taxable' => 10, 'igv' => 1.8, 'total' => 11.8];
+
+        $request = (new EmitDocumentRequestMapper())->fromPayload($payload);
+        $invoice = (new EmitDocumentGreenterMapper())->toInvoice($request);
+        $detail = $invoice->getDetails()[0];
+
+        self::assertSame(0.0, $detail->getMtoValorUnitario());
+        self::assertSame(10.0, $detail->getMtoValorGratuito());
+        self::assertSame(0.0, $detail->getIgv());
+        self::assertSame(0.0, $detail->getPorcentajeIgv());
+        self::assertSame(10.0, $invoice->getMtoOperGratuitas());
+        self::assertSame(0.0, $invoice->getMtoIGVGratuitas());
+        self::assertSame(0.0, $invoice->getTotalImpuestos());
+    }
+
     /**
      * @return array<string, mixed>
      */

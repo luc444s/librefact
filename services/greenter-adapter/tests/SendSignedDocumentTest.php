@@ -27,6 +27,7 @@ final class SendSignedDocumentTest extends TestCase
                     $this->xml = $xml;
                     return new class {
                         public function success(): bool { return true; }
+                        public function isAccepted(): bool { return true; }
                         public function cdrCode(): ?string { return '0'; }
                         public function cdrDescription(): ?string { return 'Aceptado'; }
                         public function cdrNotes(): array { return []; }

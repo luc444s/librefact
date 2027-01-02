@@ -14,3 +14,24 @@ export function FiscalStatusBadge({ status }: { status: FiscalEmissionStatus }) 
   const config = STATUS_CONFIG[status] ?? STATUS_CONFIG.UNKNOWN;
   return <Badge className={config.className}>{config.label}</Badge>;
 }
+
+/**
+ * A non-zero numeric CDR code is a fiscal rejection even if an older adapter
+ * response stored the emission as ACCEPTED.
+ */
+export function resolveEmissionStatus(emission: {
+  status: FiscalEmissionStatus;
+  cdr_response_code?: string | null;
+}): FiscalEmissionStatus {
+  const code = emission.cdr_response_code?.trim();
+  if (
+    code &&
+    code !== "0" &&
+    /^\d+$/.test(code) &&
+    (emission.status === "ACCEPTED" ||
+      (emission.status as string) === "ACCEPTED_WITH_OBSERVATIONS")
+  ) {
+    return "REJECTED";
+  }
+  return emission.status;
+}

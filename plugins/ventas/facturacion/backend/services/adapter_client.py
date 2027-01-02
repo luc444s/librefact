@@ -1,17 +1,10 @@
 from __future__ import annotations
 
-import json
 import os
-import subprocess
-import tempfile
 
 import httpx
 
 ADAPTER_URL = os.getenv("LIBREFACT_ADAPTER_URL", "http://localhost:8099")
-ADAPTER_DIR = os.path.normpath(os.path.join(
-    os.path.dirname(__file__), "..", "..", "..", "..", "..", "services", "greenter-adapter"
-))
-EMIT_SCRIPT = os.path.join(ADAPTER_DIR, "bin", "emit-inline.php")
 _PRE_TRANSPORT_STATUS_CODES = {400, 401, 403, 404, 405, 413, 415, 422}
 
 
@@ -25,6 +18,10 @@ class PreTransportEmissionError(EmissionTransportError):
 
 class AmbiguousEmissionError(EmissionTransportError):
     """The adapter may have received or processed the emission request."""
+
+
+class AdapterUnavailableError(RuntimeError):
+    """The HTTP adapter could not be reached or returned an invalid answer."""
 
 
 def emit_document(payload: dict) -> dict:
@@ -95,61 +92,36 @@ def reconcile_document(payload: dict) -> dict:
     return consult_status(payload)
 
 
+def _adapter_error_detail(exc: Exception) -> str:
+    if isinstance(exc, httpx.HTTPStatusError):
+        try:
+            body = exc.response.json()
+        except Exception:  # noqa: BLE001 - non-JSON error bodies keep HTTP detail
+            body = None
+        if isinstance(body, dict):
+            errors = body.get("errors")
+            if isinstance(errors, list):
+                messages = []
+                for error in errors:
+                    if not isinstance(error, dict):
+                        continue
+                    field = error.get("field") or error.get("code") or ""
+                    message = str(error.get("message") or "").strip()
+                    if message:
+                        messages.append(f"{field}: {message}" if field else message)
+                if messages:
+                    return "; ".join(messages)
+    return str(exc)
+
+
 def _call_adapter(path: str, payload: dict, timeout: float = 90.0) -> dict:
+    """Call the adapter over HTTP; never fall back to a local PHP CLI."""
     try:
         response = httpx.post(f"{ADAPTER_URL}{path}", json=payload, timeout=timeout)
         response.raise_for_status()
         return response.json()
-    except Exception:
-        return _adapter_via_cli(path, payload)
-
-
-def _adapter_via_cli(path: str, payload: dict) -> dict:
-    """Run a non-emitting adapter operation through PHP CLI as a fallback."""
-    php_code = (
-        "require getenv('LIBREFACT_ADAPTER_DIR') . '/vendor/autoload.php';"
-        "$payload = json_decode(file_get_contents($argv[1]), true);"
-        "$endpoint = new Librefact\\GreenterAdapter\\Http\\EmitDocumentEndpoint();"
-        "$result = $endpoint->handle('POST', $argv[2], $payload);"
-        "echo json_encode($result['body']);"
-    )
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
-        json.dump(payload, f)
-        tmp_path = f.name
-    try:
-        result = subprocess.run(
-            ["php", "-d", "max_execution_time=120", "-d", "default_socket_timeout=60", "-r", php_code, "--", tmp_path, path],
-            capture_output=True,
-            text=True,
-            timeout=120,
-            cwd=ADAPTER_DIR,
-            env={**os.environ, "LIBREFACT_ADAPTER_DIR": ADAPTER_DIR},
-        )
-        if result.returncode != 0:
-            raise RuntimeError(f"Adapter CLI failed: {result.stderr[:500]}")
-        return json.loads(result.stdout)
-    finally:
-        os.unlink(tmp_path)
-
-
-def _emit_via_cli(payload: dict) -> dict:
-    """Execute adapter pipeline via PHP CLI subprocess."""
-    if not os.path.exists(EMIT_SCRIPT):
-        raise FileNotFoundError(f"Adapter emit script not found at {EMIT_SCRIPT}")
-
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
-        json.dump(payload, f)
-        tmp_path = f.name
-    try:
-        result = subprocess.run(
-            ["php", "-d", "max_execution_time=120", "-d", "default_socket_timeout=60", EMIT_SCRIPT, tmp_path],
-            capture_output=True,
-            text=True,
-            timeout=120,
-            cwd=ADAPTER_DIR,
-        )
-        if result.returncode != 0:
-            raise RuntimeError(f"Adapter CLI failed: {result.stderr[:500]}")
-        return json.loads(result.stdout)
-    finally:
-        os.unlink(tmp_path)
+    except Exception as exc:
+        raise AdapterUnavailableError(
+            f"No se pudo contactar al adaptador fiscal en {ADAPTER_URL}{path}: "
+            f"{_adapter_error_detail(exc)}"
+        ) from exc

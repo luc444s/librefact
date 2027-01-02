@@ -16,9 +16,43 @@ use Librefact\GreenterAdapter\Domain\EmitDocumentRequest;
 
 final class EmitDocumentGreenterMapper
 {
+    /** Catálogo 07: operaciones gratuitas (no onerosas). */
+    private const FREE_AFFECTATION_CODES = [
+        '11', '12', '13', '14', '15', '16', '21',
+        '31', '32', '33', '34', '35', '36', '37',
+    ];
+
+    /** Gratuitas exoneradas/inafectas: SUNAT exige IGV en cero. */
+    private const FREE_EXEMPT_AFFECTATION_CODES = [
+        '21', '31', '32', '33', '34', '35', '36', '37',
+    ];
+
     public function toInvoice(EmitDocumentRequest $request): Invoice
     {
-        return (new Invoice())
+        $regularTaxable = 0.0;
+        $regularIgv = 0.0;
+        $regularTotal = 0.0;
+        $freeTaxable = 0.0;
+        $freeIgv = 0.0;
+
+        foreach ($request->items as $item) {
+            if ($this->isFree($item)) {
+                $freeTaxable += $item->subtotal;
+                $freeIgv += $this->effectiveIgv($item);
+                continue;
+            }
+            $regularTaxable += $item->subtotal;
+            $regularIgv += $this->effectiveIgv($item);
+            $regularTotal += $item->total;
+        }
+
+        $regularTaxable = round($regularTaxable, 2);
+        $regularIgv = round($regularIgv, 2);
+        $regularTotal = round($regularTotal, 2);
+        $freeTaxable = round($freeTaxable, 2);
+        $freeIgv = round($freeIgv, 2);
+
+        $invoice = (new Invoice())
             ->setUblVersion('2.1')
             ->setTipoOperacion('0101')
             ->setTipoDoc($this->sunatDocumentType($request))
@@ -30,12 +64,35 @@ final class EmitDocumentGreenterMapper
             ->setClient($this->toClient($request))
             ->setFormaPago(new FormaPagoContado())
             ->setDetails(array_map(fn (DocumentItem $item): SaleDetail => $this->toDetail($item), $request->items))
-            ->setValorVenta($request->totals->taxable)
-            ->setSubTotal($request->totals->total)
-            ->setMtoOperGravadas($request->totals->taxable)
-            ->setMtoIGV($request->totals->igv)
-            ->setTotalImpuestos($request->totals->igv)
-            ->setMtoImpVenta($request->totals->total);
+            ->setValorVenta($regularTaxable)
+            ->setSubTotal($regularTotal)
+            ->setMtoOperGravadas($regularTaxable)
+            ->setMtoIGV($regularIgv)
+            ->setTotalImpuestos(round($regularIgv + $freeIgv, 2))
+            ->setMtoImpVenta($regularTotal);
+
+        if ($freeTaxable > 0.0 || $freeIgv > 0.0) {
+            $invoice
+                ->setMtoOperGratuitas($freeTaxable)
+                ->setMtoIGVGratuitas($freeIgv);
+        }
+
+        return $invoice;
+    }
+
+    private function isFree(DocumentItem $item): bool
+    {
+        return in_array($item->taxAffectationCode, self::FREE_AFFECTATION_CODES, true);
+    }
+
+    private function isFreeExempt(DocumentItem $item): bool
+    {
+        return in_array($item->taxAffectationCode, self::FREE_EXEMPT_AFFECTATION_CODES, true);
+    }
+
+    private function effectiveIgv(DocumentItem $item): float
+    {
+        return $this->isFree($item) && $this->isFreeExempt($item) ? 0.0 : $item->igv;
     }
 
     private function sunatDocumentType(EmitDocumentRequest $request): string
@@ -86,14 +143,27 @@ final class EmitDocumentGreenterMapper
             ->setCodProducto($item->sku ?: 'SERVICE')
             ->setDescripcion($item->description)
             ->setCantidad($item->quantity)
-            ->setMtoValorUnitario($item->unitValue)
             ->setMtoBaseIgv($taxable)
-            ->setPorcentajeIgv($item->taxRate)
-            ->setIgv($item->igv)
             ->setTipAfeIgv($item->taxAffectationCode)
-            ->setTotalImpuestos($item->igv)
-            ->setMtoPrecioUnitario($item->total / $item->quantity)
             ->setMtoValorVenta($taxable);
+
+        if ($this->isFree($item)) {
+            $igv = $this->effectiveIgv($item);
+            $detail
+                ->setMtoValorUnitario(0.0)
+                ->setMtoValorGratuito($item->unitValue)
+                ->setPorcentajeIgv($this->isFreeExempt($item) ? 0.0 : $item->taxRate)
+                ->setIgv($igv)
+                ->setTotalImpuestos($igv)
+                ->setMtoPrecioUnitario(0.0);
+        } else {
+            $detail
+                ->setMtoValorUnitario($item->unitValue)
+                ->setPorcentajeIgv($item->taxRate)
+                ->setIgv($item->igv)
+                ->setTotalImpuestos($item->igv)
+                ->setMtoPrecioUnitario($item->total / $item->quantity);
+        }
 
         if ($item->discount > 0) {
             $detail->setDescuento($item->discount);

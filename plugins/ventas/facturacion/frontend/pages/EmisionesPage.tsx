@@ -4,7 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@syst
 import { PaginatedDataTable } from "@systutor/shell/ui/paginated-data-table";
 import { listEmissions } from "../api";
 import { EmissionDetailDialog } from "../components/EmissionDetailDialog";
-import { FiscalStatusBadge } from "../components/FiscalStatusBadge";
+import { FiscalStatusBadge, resolveEmissionStatus } from "../components/FiscalStatusBadge";
 import type { FiscalEmission } from "../api";
 
 const STATUS_OPTIONS: { value: string; label: string }[] = [
@@ -97,7 +97,7 @@ export function EmisionesPage() {
                 {
                   key: "status",
                   header: "Estado",
-                  render: (row) => <FiscalStatusBadge status={row.status} />,
+                  render: (row) => <FiscalStatusBadge status={resolveEmissionStatus(row)} />,
                 },
                 { key: "attempts", header: "Intentos", render: (row) => String(row.attempt_count) },
                 {
